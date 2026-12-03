@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 import WamuCore
 
 @Model
@@ -129,6 +130,7 @@ final class StoredAlert {
     var transactionId: String?
     var accountId: String?
     var urgent: Bool
+    var groupKey: String?
     var createdAt: Date
     var isRead: Bool
     var isDismissed: Bool
@@ -141,6 +143,7 @@ final class StoredAlert {
         self.transactionId = alert.transactionId
         self.accountId = alert.accountId
         self.urgent = alert.urgent
+        self.groupKey = alert.groupKey
         self.createdAt = createdAt
         self.isRead = false
         self.isDismissed = false
@@ -157,9 +160,13 @@ final class StoredAlert {
         case .newSubscription: return "sparkles"
         case .priceIncrease: return "arrow.up.right.circle.fill"
         case .upcomingBill: return "calendar.badge.clock"
-        case .largeDeposit: return "arrow.down.circle.fill"
+        case .deposit: return "arrow.down.circle.fill"
         }
     }
+
+    /// Good news is green; everything else uses the warning colour.
+    var tint: Color { kind == .deposit ? .wamuGreen : .wamuRed }
+    var tintSoft: Color { kind == .deposit ? .wamuGreenSoft : .wamuRedSoft }
 }
 
 enum WamuSchema {

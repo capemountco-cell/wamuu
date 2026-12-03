@@ -25,6 +25,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(kinds.contains(.duplicateCharge))
         XCTAssertTrue(kinds.contains(.priceIncrease))
         XCTAssertTrue(kinds.contains(.newSubscription))
+        XCTAssertTrue(kinds.contains(.deposit), "the Amazon refund two days ago should notify as money in")
         XCTAssertEqual(model.activeAlerts().first?.kind, .overdraftRisk)
     }
 

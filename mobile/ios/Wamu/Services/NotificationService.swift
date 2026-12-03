@@ -14,11 +14,14 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound])) ?? false
     }
 
-    func post(id: String, title: String, body: String, transactionId: String? = nil, urgent: Bool = false) {
+    func post(id: String, title: String, body: String, transactionId: String? = nil, urgent: Bool = false, thread: String? = nil) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        if let thread {
+            content.threadIdentifier = thread
+        }
         if urgent {
             content.interruptionLevel = .timeSensitive
         }

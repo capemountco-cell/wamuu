@@ -8,7 +8,7 @@ public enum SmartAlertKind: String, Codable, Sendable, CaseIterable {
     case newSubscription
     case priceIncrease
     case upcomingBill
-    case largeDeposit
+    case deposit
 
     /// Lower numbers are shown first.
     public var priority: Int {
@@ -20,7 +20,7 @@ public enum SmartAlertKind: String, Codable, Sendable, CaseIterable {
         case .upcomingBill: return 4
         case .priceIncrease: return 5
         case .newSubscription: return 6
-        case .largeDeposit: return 7
+        case .deposit: return 7
         }
     }
 }
@@ -28,6 +28,9 @@ public enum SmartAlertKind: String, Codable, Sendable, CaseIterable {
 public struct SmartAlert: Equatable, Sendable, Identifiable {
     /// Stable key so the same alert is never raised twice.
     public var id: String
+    /// Alerts sharing a group key describe the same real-world event (for example a pending deposit
+    /// and the posted copy that replaces it), so only the first one should notify.
+    public var groupKey: String?
     public var kind: SmartAlertKind
     public var title: String
     public var body: String
@@ -35,8 +38,9 @@ public struct SmartAlert: Equatable, Sendable, Identifiable {
     public var accountId: String?
     public var urgent: Bool
 
-    public init(id: String, kind: SmartAlertKind, title: String, body: String, transactionId: String? = nil, accountId: String? = nil, urgent: Bool = false) {
+    public init(id: String, kind: SmartAlertKind, title: String, body: String, transactionId: String? = nil, accountId: String? = nil, urgent: Bool = false, groupKey: String? = nil) {
         self.id = id
+        self.groupKey = groupKey
         self.kind = kind
         self.title = title
         self.body = body
@@ -48,13 +52,21 @@ public struct SmartAlert: Equatable, Sendable, Identifiable {
 
 public struct AlertPreferences: Equatable, Sendable {
     public var lowBalanceThreshold: Double
-    public var largeDepositThreshold: Double
+    /// Raise an alert for money coming in.
+    public var depositsEnabled: Bool
+    /// Deposits smaller than this are ignored. Zero means every deposit.
+    public var depositMinimum: Double
     public var upcomingBillDays: Int
+    /// Used to say whose account a deposit landed in.
+    public var partnerName: String?
 
-    public init(lowBalanceThreshold: Double = 100, largeDepositThreshold: Double = 500, upcomingBillDays: Int = 3) {
+    public init(lowBalanceThreshold: Double = 100, depositsEnabled: Bool = true, depositMinimum: Double = 0,
+                upcomingBillDays: Int = 3, partnerName: String? = nil) {
         self.lowBalanceThreshold = lowBalanceThreshold
-        self.largeDepositThreshold = largeDepositThreshold
+        self.depositsEnabled = depositsEnabled
+        self.depositMinimum = depositMinimum
         self.upcomingBillDays = upcomingBillDays
+        self.partnerName = partnerName
     }
 }
 
@@ -136,12 +148,8 @@ public struct AlertEngine: Sendable {
             }
         }
 
-        let recentCutoff = now.addingTimeInterval(-3 * 86_400)
-        for txn in transactions where txn.isInflow && -txn.amount >= preferences.largeDepositThreshold && txn.date >= recentCutoff {
-            alerts.append(SmartAlert(id: "deposit-\(txn.id)", kind: .largeDeposit,
-                                     title: "\(Money.format(-txn.amount)) came in",
-                                     body: "\(MerchantNormalizer.displayName(txn.merchant)) deposit landed.",
-                                     transactionId: txn.id, accountId: txn.accountId))
+        if preferences.depositsEnabled {
+            alerts.append(contentsOf: depositAlerts(accounts: accounts, transactions: transactions, now: now))
         }
 
         return alerts.sorted { lhs, rhs in
@@ -149,6 +157,64 @@ public struct AlertEngine: Sendable {
             if lhs.kind.priority != rhs.kind.priority { return lhs.kind.priority < rhs.kind.priority }
             return lhs.id < rhs.id
         }
+    }
+
+    /// Money arriving in a bank account: paychecks, refunds, payments from other people.
+    /// Moves between the couple's own accounts and credit card payments are left out.
+    func depositAlerts(accounts: [AccountSnapshot], transactions: [TransactionSnapshot], now: Date) -> [SmartAlert] {
+        let accountsById = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let recentCutoff = calendar.startOfDay(for: now).addingTimeInterval(-2 * 86_400)
+        let ignoredCategories: Set<String> = ["Transfer", "Loan Payments"]
+        var alerts: [SmartAlert] = []
+        for txn in transactions where txn.isInflow && txn.date >= recentCutoff && txn.date <= now.addingTimeInterval(86_400) {
+            let amount = -txn.amount
+            guard amount >= max(preferences.depositMinimum, 0.01), !ignoredCategories.contains(txn.category) else { continue }
+            let account = accountsById[txn.accountId]
+            let isRefund = Self.looksLikeRefund(txn)
+            // A credit on a card is only worth a ping when it is a refund.
+            if let account, account.kind == .credit || account.kind == .loan, !isRefund { continue }
+            if let account, account.kind == .investment { continue }
+
+            let source = MerchantNormalizer.displayName(txn.merchant)
+            let title: String
+            if isRefund {
+                title = "\(Money.format(amount)) refund from \(source.replacingOccurrences(of: " Refund", with: ""))"
+            } else if txn.category == "Income" {
+                title = "Payday: \(Money.format(amount)) from \(source)"
+            } else {
+                title = "\(Money.format(amount)) deposit from \(source)"
+            }
+
+            var body = account.map { "Landed in \(owner(of: $0)) \($0.name)." } ?? "Money landed in your account."
+            if txn.pending {
+                body += " Pending, usually available within a day."
+            } else if let account, account.kind == .checking || account.kind == .savings {
+                body += " Available now: \(Money.format(account.spendable))."
+            }
+
+            let cents = Int((amount * 100).rounded())
+            alerts.append(SmartAlert(id: "deposit-\(txn.id)", kind: .deposit, title: title, body: body,
+                                     transactionId: txn.id, accountId: txn.accountId,
+                                     groupKey: "deposit-\(txn.accountId)-\(MerchantNormalizer.key(txn.merchant))-\(cents)"))
+        }
+        return alerts
+    }
+
+    private func owner(of account: AccountSnapshot) -> String {
+        switch account.ownership {
+        case .mine: return "your"
+        case .joint: return "your joint"
+        case .partner:
+            if let name = preferences.partnerName?.split(separator: " ").first, !name.isEmpty {
+                return "\(name)'s"
+            }
+            return "your partner's"
+        }
+    }
+
+    static func looksLikeRefund(_ txn: TransactionSnapshot) -> Bool {
+        let text = txn.merchant.lowercased()
+        return text.contains("refund") || text.contains("return") || text.contains("reversal")
     }
 
     static func dayStamp(_ date: Date, calendar: Calendar) -> String {

@@ -317,9 +317,9 @@ struct AlertCard: View {
                 HStack(alignment: .top) {
                     Image(systemName: alert.symbol)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(alert.urgent ? .white : Color.wamuRed)
+                        .foregroundStyle(alert.urgent ? .white : alert.tint)
                         .frame(width: 36, height: 36)
-                        .background(alert.urgent ? Color.white.opacity(0.2) : Color.wamuRedSoft, in: Circle())
+                        .background(alert.urgent ? Color.white.opacity(0.2) : alert.tintSoft, in: Circle())
                     Spacer()
                     Button(action: onDismiss) {
                         Image(systemName: "xmark")
@@ -370,9 +370,9 @@ struct AlertsSheet: View {
                     } label: {
                         HStack(alignment: .top, spacing: 12) {
                             Image(systemName: alert.symbol)
-                                .foregroundStyle(alert.urgent ? Color.white : Color.wamuRed)
+                                .foregroundStyle(alert.urgent ? Color.white : alert.tint)
                                 .frame(width: 36, height: 36)
-                                .background(alert.urgent ? Color.wamuRed : Color.wamuRedSoft, in: Circle())
+                                .background(alert.urgent ? Color.wamuRed : alert.tintSoft, in: Circle())
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(alert.title).font(.headline).foregroundStyle(Color.wamuInk)
                                 Text(alert.body).font(.subheadline).foregroundStyle(Color.wamuMuted)

@@ -61,6 +61,20 @@ struct SettingsView: View {
                 Section {
                     Toggle("Smart alert notifications", isOn: $session.notifyAlerts)
                     Toggle("Partner message notifications", isOn: $session.notifyMessages)
+                    Toggle("Deposit notifications", isOn: $session.notifyDeposits)
+                        .onChange(of: session.notifyDeposits) { _, _ in model.evaluateAlerts(notify: false) }
+                    if session.notifyDeposits {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(session.depositMinimum > 0
+                                 ? "Only deposits of \(Money.format(session.depositMinimum, showCents: false)) or more"
+                                 : "Every deposit, refund and payment in")
+                            Slider(value: $session.depositMinimum, in: 0...2000, step: 50) {
+                                Text("Smallest deposit to notify")
+                            }
+                            .onChange(of: session.depositMinimum) { _, _ in model.evaluateAlerts(notify: false) }
+                        }
+                        .padding(.vertical, 4)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Warn me when checking may drop below \(Money.format(session.lowBalanceThreshold, showCents: false))")
                         Slider(value: $session.lowBalanceThreshold, in: 0...1000, step: 25) {
@@ -72,7 +86,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Alerts")
                 } footer: {
-                    Text("WAMU checks your balances, upcoming bills and new charges after every refresh, including in the background.")
+                    Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
                 }
                 .tint(.wamuRed)
 

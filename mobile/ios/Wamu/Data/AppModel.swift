@@ -322,19 +322,37 @@ final class AppModel {
     // MARK: - Alerts
 
     func evaluateAlerts(notify: Bool) {
-        let engine = AlertEngine(preferences: AlertPreferences(lowBalanceThreshold: session.lowBalanceThreshold))
-        let results = engine.evaluate(accounts: accounts().map(\.snapshot), transactions: transactions().map(\.snapshot))
+        let preferences = AlertPreferences(lowBalanceThreshold: session.lowBalanceThreshold,
+                                           depositsEnabled: session.notifyDeposits,
+                                           depositMinimum: session.depositMinimum,
+                                           partnerName: session.partnerName)
+        let results = AlertEngine(preferences: preferences).evaluate(accounts: accounts().map(\.snapshot), transactions: transactions().map(\.snapshot))
         let stored = (try? context.fetch(FetchDescriptor<StoredAlert>())) ?? []
         let knownIds = Set(stored.map(\.id))
         let activeIds = Set(results.map(\.id))
+        let groupWindow: TimeInterval = 5 * 86_400
         for alert in results where !knownIds.contains(alert.id) {
-            context.insert(StoredAlert(alert: alert))
-            if notify, session.notifyAlerts {
-                NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId, urgent: alert.urgent)
+            let fresh = StoredAlert(alert: alert)
+            // A pending deposit that posts arrives as a new transaction. Replace the earlier card
+            // quietly instead of pinging twice for the same money.
+            if let key = alert.groupKey,
+               let earlier = stored.first(where: { $0.groupKey == key && $0.id != alert.id && Date.now.timeIntervalSince($0.createdAt) < groupWindow }) {
+                fresh.createdAt = earlier.createdAt
+                fresh.isRead = earlier.isRead
+                fresh.isDismissed = earlier.isDismissed
+                earlier.isDismissed = true
+                context.insert(fresh)
+                continue
+            }
+            context.insert(fresh)
+            let allowed = alert.kind == .deposit ? session.notifyDeposits : session.notifyAlerts
+            if notify, allowed {
+                NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
+                                                urgent: alert.urgent, thread: alert.kind == .deposit ? "deposits" : "alerts")
             }
         }
-        // Forecast-style alerts that no longer apply are retired automatically.
-        let retirable: Set<SmartAlertKind> = [.overdraftRisk, .lowBalance, .upcomingBill]
+        // Forecast-style alerts that no longer apply, and deposits older than a couple of days, are retired automatically.
+        let retirable: Set<SmartAlertKind> = [.overdraftRisk, .lowBalance, .upcomingBill, .deposit]
         for old in stored where !activeIds.contains(old.id) && retirable.contains(old.kind) {
             old.isDismissed = true
         }

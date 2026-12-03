@@ -25,6 +25,8 @@ final class Session {
     var lowBalanceThreshold: Double { didSet { defaults.set(lowBalanceThreshold, forKey: Keys.lowBalance) } }
     var notifyAlerts: Bool { didSet { defaults.set(notifyAlerts, forKey: Keys.notifyAlerts) } }
     var notifyMessages: Bool { didSet { defaults.set(notifyMessages, forKey: Keys.notifyMessages) } }
+    var notifyDeposits: Bool { didSet { defaults.set(notifyDeposits, forKey: Keys.notifyDeposits) } }
+    var depositMinimum: Double { didSet { defaults.set(depositMinimum, forKey: Keys.depositMinimum) } }
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -40,6 +42,8 @@ final class Session {
         lowBalanceThreshold = defaults.object(forKey: Keys.lowBalance) as? Double ?? 100
         notifyAlerts = defaults.object(forKey: Keys.notifyAlerts) as? Bool ?? true
         notifyMessages = defaults.object(forKey: Keys.notifyMessages) as? Bool ?? true
+        notifyDeposits = defaults.object(forKey: Keys.notifyDeposits) as? Bool ?? true
+        depositMinimum = defaults.object(forKey: Keys.depositMinimum) as? Double ?? 0
     }
 
     static var bundledServerURL: String {
@@ -87,6 +91,8 @@ final class Session {
         static let lowBalance = "wamu.lowBalance"
         static let notifyAlerts = "wamu.notifyAlerts"
         static let notifyMessages = "wamu.notifyMessages"
+        static let notifyDeposits = "wamu.notifyDeposits"
+        static let depositMinimum = "wamu.depositMinimum"
     }
 }
 
