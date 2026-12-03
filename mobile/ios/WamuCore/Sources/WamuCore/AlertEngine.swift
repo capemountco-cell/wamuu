@@ -37,8 +37,11 @@ public struct SmartAlert: Equatable, Sendable, Identifiable {
     public var transactionId: String?
     public var accountId: String?
     public var urgent: Bool
+    /// When the thing the alert is about happened (a charge, a deposit). Nil for forecasts,
+    /// which are about the future. Used to keep old history from sending notifications.
+    public var eventDate: Date?
 
-    public init(id: String, kind: SmartAlertKind, title: String, body: String, transactionId: String? = nil, accountId: String? = nil, urgent: Bool = false, groupKey: String? = nil) {
+    public init(id: String, kind: SmartAlertKind, title: String, body: String, transactionId: String? = nil, accountId: String? = nil, urgent: Bool = false, groupKey: String? = nil, eventDate: Date? = nil) {
         self.id = id
         self.groupKey = groupKey
         self.kind = kind
@@ -47,6 +50,12 @@ public struct SmartAlert: Equatable, Sendable, Identifiable {
         self.transactionId = transactionId
         self.accountId = accountId
         self.urgent = urgent
+        self.eventDate = eventDate
+    }
+
+    /// Forecasts look ahead; everything else reports something that already happened.
+    public var isForecast: Bool {
+        kind == .overdraftRisk || kind == .lowBalance || kind == .upcomingBill
     }
 }
 
@@ -97,7 +106,7 @@ public struct AlertEngine: Sendable {
                 let overdrawDay = firstNegative ?? forecast.lowestDate
                 alerts.append(SmartAlert(id: "overdraft-\(forecast.accountId)-\(dayStamp)", kind: .overdraftRisk,
                                          title: "\(forecast.accountName) may overdraw on \(Self.exactDay(overdrawDay, calendar: calendar))",
-                                         body: "Upcoming bills could take it to \(Money.format(forecast.lowestBalance)) by \(Self.exactDay(forecast.lowestDate, calendar: calendar)) (\(Self.relativeDay(overdrawDay, from: now, calendar: calendar))).",
+                                         body: Self.overdraftBody(overdrawDay: overdrawDay, lowest: forecast.lowestBalance, lowestDate: forecast.lowestDate, now: now, calendar: calendar),
                                          accountId: forecast.accountId, urgent: true))
             case .low:
                 if forecast.startingBalance < preferences.lowBalanceThreshold {
@@ -117,11 +126,14 @@ public struct AlertEngine: Sendable {
             }
         }
 
+        let txnsById = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for anomaly in AnomalyDetector().detect(in: transactions, now: now) {
+            let txn = txnsById[anomaly.transactionId]
             let kind: SmartAlertKind = anomaly.kind == .duplicateCharge ? .duplicateCharge : .unusualCharge
             let title = anomaly.kind == .duplicateCharge ? "Possible double charge" : "Unusual charge"
             alerts.append(SmartAlert(id: "anomaly-\(anomaly.transactionId)", kind: kind, title: title,
-                                     body: anomaly.reason, transactionId: anomaly.transactionId, urgent: anomaly.kind == .duplicateCharge))
+                                     body: anomaly.reason, transactionId: anomaly.transactionId, accountId: txn?.accountId,
+                                     urgent: anomaly.kind == .duplicateCharge, eventDate: txn?.date))
         }
 
         let subscriptions = SubscriptionDetector(calendar: calendar).detect(in: transactions, now: now)
@@ -131,13 +143,13 @@ public struct AlertEngine: Sendable {
                 alerts.append(SmartAlert(id: "price-\(sub.merchantKey)-\(Self.dayStamp(sub.lastCharged, calendar: calendar))", kind: .priceIncrease,
                                          title: "\(sub.merchant) went up",
                                          body: "Now \(Money.format(sub.amount)), was \(Money.format(previous)).",
-                                         accountId: sub.accountId))
+                                         accountId: sub.accountId, eventDate: sub.lastCharged))
             }
             if sub.occurrences == 2, now.timeIntervalSince(sub.lastCharged) <= 10 * 86_400 {
                 alerts.append(SmartAlert(id: "newsub-\(sub.merchantKey)", kind: .newSubscription,
                                          title: "New subscription: \(sub.merchant)",
                                          body: "\(Money.format(sub.amount)) \(sub.cadence.label.lowercased()). Still using it?",
-                                         accountId: sub.accountId))
+                                         accountId: sub.accountId, eventDate: sub.lastCharged))
             }
             let daysUntil = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: sub.nextExpected)).day ?? 99
             if daysUntil >= 0, daysUntil <= preferences.upcomingBillDays {
@@ -196,7 +208,8 @@ public struct AlertEngine: Sendable {
             let cents = Int((amount * 100).rounded())
             alerts.append(SmartAlert(id: "deposit-\(txn.id)", kind: .deposit, title: title, body: body,
                                      transactionId: txn.id, accountId: txn.accountId,
-                                     groupKey: "deposit-\(txn.accountId)-\(MerchantNormalizer.key(txn.merchant))-\(cents)"))
+                                     groupKey: "deposit-\(txn.accountId)-\(MerchantNormalizer.key(txn.merchant))-\(cents)",
+                                     eventDate: txn.date))
         }
         return alerts
     }
@@ -231,6 +244,16 @@ public struct AlertEngine: Sendable {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "EEE, MMM d"
         return formatter.string(from: date)
+    }
+
+    /// "Upcoming bills could take it below zero tomorrow (Fri, Dec 4), down to -$216.20 by Thu, Dec 17."
+    static func overdraftBody(overdrawDay: Date, lowest: Double, lowestDate: Date, now: Date, calendar: Calendar) -> String {
+        let relative = relativeDay(overdrawDay, from: now, calendar: calendar)
+        let start = relative.hasPrefix("in ") ? "on \(exactDay(overdrawDay, calendar: calendar))" : "\(relative) (\(exactDay(overdrawDay, calendar: calendar)))"
+        if calendar.isDate(overdrawDay, inSameDayAs: lowestDate) {
+            return "Upcoming bills could take it to \(Money.format(lowest)) \(start)."
+        }
+        return "Upcoming bills could take it below zero \(start), down to \(Money.format(lowest)) by \(exactDay(lowestDate, calendar: calendar))."
     }
 
     static func relativeDay(_ date: Date, from now: Date, calendar: Calendar) -> String {

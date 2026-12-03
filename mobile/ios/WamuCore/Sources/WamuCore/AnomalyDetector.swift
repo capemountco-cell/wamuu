@@ -57,7 +57,9 @@ public struct AnomalyDetector: Sendable {
             }
 
             let past = history[key] ?? []
-            if isRecent, !flagged.contains(txn.id) {
+            // Money sent to people (Zelle, Venmo) and loan payments vary by design; size alone means nothing.
+            let sizeMatters = !Self.variableCategories.contains(txn.category)
+            if isRecent, sizeMatters, !flagged.contains(txn.id) {
                 if past.count >= 3, let median = SubscriptionDetector.median(past), median > 0,
                    txn.amount >= median * largeMultiplier, txn.amount - median >= 20 {
                     anomalies.append(Anomaly(kind: .unusuallyLarge, transactionId: txn.id,
@@ -74,4 +76,6 @@ public struct AnomalyDetector: Sendable {
         }
         return anomalies
     }
+
+    static let variableCategories: Set<String> = ["Transfer", "Loan Payments"]
 }

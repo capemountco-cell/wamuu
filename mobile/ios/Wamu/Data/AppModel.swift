@@ -317,7 +317,8 @@ final class AppModel {
             txn.lastMessageAt = max(txn.lastMessageAt ?? created, created)
             if dto.memberId != session.myId, openThreadId != dto.transactionId {
                 txn.unreadCount += 1
-                if notify, session.notifyMessages {
+                // Only messages sent since the last sync; a first sync brings old conversations.
+                if notify, session.notifyMessages, let lastSync = session.lastSyncAt, created > lastSync.addingTimeInterval(-120) {
                     NotificationService.shared.post(id: "msg-\(dto.id)",
                                                     title: "\(name(forPerson: dto.memberId)) on \(txn.merchant)",
                                                     body: dto.body,
@@ -342,33 +343,52 @@ final class AppModel {
                                            depositsEnabled: session.notifyDeposits,
                                            depositMinimum: session.depositMinimum,
                                            partnerName: session.partnerName)
-        let results = AlertEngine(preferences: preferences).evaluate(accounts: accountSnapshots(), transactions: transactions().map(\.snapshot))
+        let snapshots = accountSnapshots()
+        recordNewAccounts(snapshots)
+        let results = AlertEngine(preferences: preferences).evaluate(accounts: snapshots, transactions: transactions().map(\.snapshot))
         let stored = (try? context.fetch(FetchDescriptor<StoredAlert>())) ?? []
         let knownIds = Set(stored.map(\.id))
         let activeIds = Set(results.map(\.id))
         let groupWindow: TimeInterval = 5 * 86_400
+        var fresh: [SmartAlert] = []
         for alert in results where !knownIds.contains(alert.id) {
-            let fresh = StoredAlert(alert: alert)
+            let record = StoredAlert(alert: alert)
             // A pending deposit that posts arrives as a new transaction. Replace the earlier card
             // quietly instead of pinging twice for the same money.
             if let key = alert.groupKey,
                let earlier = stored.first(where: { $0.groupKey == key && $0.id != alert.id && Date.now.timeIntervalSince($0.createdAt) < groupWindow }) {
-                fresh.createdAt = earlier.createdAt
-                fresh.isRead = earlier.isRead
-                fresh.isDismissed = earlier.isDismissed
+                record.createdAt = earlier.createdAt
+                record.isRead = earlier.isRead
+                record.isDismissed = earlier.isDismissed
                 earlier.isDismissed = true
-                context.insert(fresh)
+                context.insert(record)
                 continue
             }
-            context.insert(fresh)
+            context.insert(record)
             let allowed = alert.kind == .deposit ? session.notifyDeposits : session.notifyAlerts
-            if notify, allowed, session.mode == .live, alert.kind == .overdraftRisk || alert.kind == .lowBalance {
-                deferred.append(alert.id)
-            } else if notify, allowed {
-                NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
-                                                urgent: alert.urgent, thread: alert.kind == .deposit ? "deposits" : "alerts")
+            if allowed { fresh.append(alert) }
+        }
+
+        // Only news notifies: charges after an account was linked, and forecasts once there is
+        // enough history to trust them. Everything else waits quietly in the Alerts list.
+        if notify, session.mode == .live {
+            let gate = NotificationGate(accountsFirstSeen: session.accountsFirstSeen)
+            let picked = gate.select(fresh)
+            for alert in picked.send {
+                if alert.kind == .overdraftRisk || alert.kind == .lowBalance {
+                    deferred.append(alert.id)
+                } else {
+                    NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
+                                                    urgent: alert.urgent, thread: alert.kind == .deposit ? "deposits" : "alerts")
+                }
+            }
+            if picked.heldBack > 0 {
+                let noun = picked.heldBack == 1 ? "alert" : "alerts"
+                NotificationService.shared.post(id: "more-\(Int(Date.now.timeIntervalSince1970))", title: "\(picked.heldBack) more \(noun)",
+                                                body: "Open WAMU to see them.", thread: "alerts")
             }
         }
+
         // Forecast-style alerts that no longer apply, and deposits older than a couple of days, are retired automatically.
         let retirable: Set<SmartAlertKind> = [.overdraftRisk, .lowBalance, .upcomingBill, .deposit]
         for old in stored where !activeIds.contains(old.id) && retirable.contains(old.kind) {
@@ -377,6 +397,17 @@ final class AppModel {
         try? context.save()
         revision += 1
         return deferred
+    }
+
+    /// Notes when each account first shows up, so its back history is never treated as news.
+    private func recordNewAccounts(_ snapshots: [AccountSnapshot]) {
+        var seen = session.accountsFirstSeen
+        var changed = false
+        for account in snapshots where seen[account.id] == nil {
+            seen[account.id] = .now
+            changed = true
+        }
+        if changed { session.accountsFirstSeen = seen }
     }
 
     /// Has the server's AI model rewrite overdraft and low-balance alerts in plain words, with the
