@@ -36,6 +36,8 @@ Supabase (Project Settings, Edge Functions, Secrets):
 | --- | --- |
 | `PLAID_CLIENT_ID` | From the Plaid dashboard |
 | `PLAID_SECRET` | The secret for the environment you use |
+| `OPENAI_API_KEY` | Lets the server write overdraft and low-balance alerts in plain words. Optional: without it the app uses its own wording |
+| `OPENAI_MODEL` | Optional, defaults to `gpt-5-mini` |
 | `PLAID_ENV` | `sandbox` (default) or `production` |
 | `PLAID_REDIRECT_URI` | Optional; only for OAuth banks with a universal link |
 

@@ -337,9 +337,14 @@ struct AlertCard: View {
                 Text(alert.body)
                     .font(.subheadline)
                     .foregroundStyle(alert.urgent ? .white.opacity(0.9) : Color.wamuMuted)
-                    .lineLimit(3)
+                    .lineLimit(4)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
+                if alert.isAIWritten {
+                    Label("Explained by AI from your forecast", systemImage: "sparkles")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(alert.urgent ? .white.opacity(0.8) : Color.wamuMuted)
+                }
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)

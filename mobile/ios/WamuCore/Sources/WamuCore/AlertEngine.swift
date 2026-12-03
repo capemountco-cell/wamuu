@@ -93,10 +93,11 @@ public struct AlertEngine: Sendable {
                                          body: "Balance is \(Money.format(forecast.startingBalance)). Move money in to avoid fees.",
                                          accountId: forecast.accountId, urgent: true))
             case .high:
-                let when = Self.relativeDay(forecast.lowestDate, from: now, calendar: calendar)
+                let firstNegative = forecast.daily.firstIndex { $0 < 0 }.flatMap { calendar.date(byAdding: .day, value: $0 + 1, to: calendar.startOfDay(for: now)) }
+                let overdrawDay = firstNegative ?? forecast.lowestDate
                 alerts.append(SmartAlert(id: "overdraft-\(forecast.accountId)-\(dayStamp)", kind: .overdraftRisk,
-                                         title: "Heads up: \(forecast.accountName) may overdraw",
-                                         body: "Upcoming bills could take it to \(Money.format(forecast.lowestBalance)) \(when).",
+                                         title: "\(forecast.accountName) may overdraw on \(Self.exactDay(overdrawDay, calendar: calendar))",
+                                         body: "Upcoming bills could take it to \(Money.format(forecast.lowestBalance)) by \(Self.exactDay(forecast.lowestDate, calendar: calendar)) (\(Self.relativeDay(overdrawDay, from: now, calendar: calendar))).",
                                          accountId: forecast.accountId, urgent: true))
             case .low:
                 if forecast.startingBalance < preferences.lowBalanceThreshold {
@@ -105,7 +106,7 @@ public struct AlertEngine: Sendable {
                                              body: "Only \(Money.format(forecast.startingBalance)) left to spend.",
                                              accountId: forecast.accountId))
                 } else {
-                    let when = Self.relativeDay(forecast.lowestDate, from: now, calendar: calendar)
+                    let when = "on " + Self.exactDay(forecast.lowestDate, calendar: calendar)
                     alerts.append(SmartAlert(id: "low-forecast-\(forecast.accountId)-\(dayStamp)", kind: .lowBalance,
                                              title: "\(forecast.accountName) will run low",
                                              body: "Projected to dip to \(Money.format(forecast.lowestBalance)) \(when).",
@@ -220,6 +221,16 @@ public struct AlertEngine: Sendable {
     static func dayStamp(_ date: Date, calendar: Calendar) -> String {
         let comps = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d%02d%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
+    }
+
+    /// "Fri, Dec 12" in the calendar's time zone.
+    static func exactDay(_ date: Date, calendar: Calendar) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, MMM d"
+        return formatter.string(from: date)
     }
 
     static func relativeDay(_ date: Date, from now: Date, calendar: Calendar) -> String {

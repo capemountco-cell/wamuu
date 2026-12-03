@@ -62,15 +62,20 @@ struct APIClient {
         let _: OKResponse = try await send("POST", "/accounts/ownership", body: OwnershipRequest(accountId: accountId, isJoint: isJoint))
     }
 
+    /// Asks the server to put a balance forecast into plain words. The server holds the OpenAI key.
+    func forecastInsight(_ brief: ForecastBriefRequest) async throws -> ForecastInsightDTO {
+        try await send("POST", "/insights/forecast", body: brief, timeout: 15)
+    }
+
     func leave() async throws {
         let _: OKResponse = try await send("POST", "/leave", body: EmptyBody())
     }
 
-    private func send<Body: Encodable, Response: Decodable>(_ method: String, _ path: String, body: Body?) async throws -> Response {
+    private func send<Body: Encodable, Response: Decodable>(_ method: String, _ path: String, body: Body?, timeout: TimeInterval = 45) async throws -> Response {
         guard let url = URL(string: baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) + path) else {
             throw APIError(message: "The server address is not valid.", status: 0)
         }
-        var request = URLRequest(url: url, timeoutInterval: 45)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token {

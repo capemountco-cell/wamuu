@@ -8,6 +8,7 @@ struct Household {
     var myName: String
     var partnerName: String
 
+    @MainActor
     init(accounts: [BankAccount], session: Session) {
         accountsById = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         myId = session.myId

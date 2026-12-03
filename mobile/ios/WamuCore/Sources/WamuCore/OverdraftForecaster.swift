@@ -18,6 +18,22 @@ public enum OverdraftRisk: String, Sendable, Comparable {
     public static func < (lhs: OverdraftRisk, rhs: OverdraftRisk) -> Bool { lhs.rank < rhs.rank }
 }
 
+/// A bill or paycheck the forecast expects inside its horizon.
+public struct ForecastEvent: Equatable, Sendable {
+    public var date: Date
+    public var name: String
+    /// Positive for money in, negative for money out.
+    public var amount: Double
+
+    public init(date: Date, name: String, amount: Double) {
+        self.date = date
+        self.name = name
+        self.amount = amount
+    }
+
+    public var isIncome: Bool { amount > 0 }
+}
+
 public struct BalanceForecast: Equatable, Sendable {
     public var accountId: String
     public var accountName: String
@@ -29,6 +45,10 @@ public struct BalanceForecast: Equatable, Sendable {
     public var risk: OverdraftRisk
     /// Projected end-of-day balances for each day of the horizon.
     public var daily: [Double]
+    /// Bills and paychecks that drive the projection, in date order.
+    public var events: [ForecastEvent] = []
+    /// Average everyday spending per day (excluding bills and transfers).
+    public var dailySpend: Double = 0
 }
 
 /// Projects checking balances forward using upcoming recurring bills, recurring income and the average daily spend.
@@ -56,6 +76,7 @@ public struct OverdraftForecaster: Sendable {
             var lowestDate = start
             var firstBelow: Date? = balance < warningThreshold ? start : nil
             var daily: [Double] = []
+            var events: [ForecastEvent] = []
 
             for offset in 1...max(horizonDays, 1) {
                 guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
@@ -63,11 +84,13 @@ public struct OverdraftForecaster: Sendable {
                 for bill in bills where bill.accountId == account.id {
                     if occurs(bill.nextExpected, cadence: bill.cadence, on: day) {
                         balance -= bill.amount
+                        events.append(ForecastEvent(date: day, name: bill.merchant, amount: -bill.amount))
                     }
                 }
                 for paycheck in income where paycheck.accountId == account.id {
                     if occurs(paycheck.nextExpected, cadence: paycheck.cadence, on: day) {
                         balance += paycheck.amount
+                        events.append(ForecastEvent(date: day, name: paycheck.merchant, amount: paycheck.amount))
                     }
                 }
                 daily.append(balance)
@@ -88,7 +111,9 @@ public struct OverdraftForecaster: Sendable {
                 lowestDate: lowestDate,
                 firstBelowThreshold: firstBelow,
                 risk: risk(current: account.spendable, lowest: lowest),
-                daily: daily
+                daily: daily,
+                events: events,
+                dailySpend: dailySpend
             )
         }
     }

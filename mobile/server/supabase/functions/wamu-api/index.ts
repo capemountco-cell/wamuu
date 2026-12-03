@@ -2,8 +2,10 @@
 // share accounts, transactions and transaction chat threads.
 //
 // Required secrets: PLAID_CLIENT_ID, PLAID_SECRET. Optional: PLAID_ENV (sandbox | production, default sandbox).
+// AI forecast insights need OPENAI_API_KEY (optional OPENAI_MODEL); see insights.ts.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the Supabase runtime.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { allowRequest, explainForecast, InsightError, parseBrief } from "./insights.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
   auth: { persistSession: false },
@@ -232,7 +234,7 @@ async function route(req: Request): Promise<Response> {
   const body = method === "POST" ? await req.json().catch(() => ({})) : {};
 
   if (method === "GET" && path === "/health") {
-    return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV });
+    return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV, aiConfigured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
   }
 
   if (method === "POST" && path === "/register") {
@@ -371,6 +373,11 @@ async function route(req: Request): Promise<Response> {
     return json({ ok: true });
   }
 
+  if (method === "POST" && path === "/insights/forecast") {
+    if (!allowRequest(member.id)) throw new HttpError(429, "Too many AI requests. Try again later.");
+    return json(await explainForecast(parseBrief(body)));
+  }
+
   if (method === "POST" && path === "/leave") {
     await db.from("wamu_items").delete().eq("member_id", member.id);
     await db.from("wamu_members").delete().eq("id", member.id);
@@ -384,7 +391,7 @@ Deno.serve(async (req) => {
   try {
     return await route(req);
   } catch (e) {
-    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    if (e instanceof HttpError || e instanceof InsightError) return json({ error: e.message }, e.status);
     console.error(e);
     return json({ error: "Server error" }, 500);
   }

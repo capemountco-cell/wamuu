@@ -24,6 +24,9 @@ jobs:
       - name: Type-check edge function
         working-directory: mobile/server/supabase/functions/wamu-api
         run: deno check index.ts
+      - name: Test AI insight guards
+        working-directory: mobile/server/supabase/functions/wamu-api
+        run: deno test insights_test.ts
 
   ios:
     name: Build, test and package

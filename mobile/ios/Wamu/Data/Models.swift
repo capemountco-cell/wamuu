@@ -131,6 +131,8 @@ final class StoredAlert {
     var accountId: String?
     var urgent: Bool
     var groupKey: String?
+    /// Set once the server's AI model has rewritten this alert in plain words.
+    var isAIWritten: Bool = false
     var createdAt: Date
     var isRead: Bool
     var isDismissed: Bool

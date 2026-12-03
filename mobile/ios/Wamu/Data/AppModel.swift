@@ -183,6 +183,7 @@ final class AppModel {
             let feed = try await api.exchange(publicToken: publicToken)
             merge(feed: feed, notify: false)
             evaluateAlerts(notify: false)
+            await writeForecastAlerts(notifying: [])
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -200,8 +201,9 @@ final class AppModel {
                 await flushPendingMessages()
                 let feed = try await api.sync(since: session.syncCursor)
                 merge(feed: feed, notify: true)
-                evaluateAlerts(notify: true)
+                let waiting = evaluateAlerts(notify: true)
                 session.lastSyncAt = .now
+                await writeForecastAlerts(notifying: waiting)
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -230,8 +232,9 @@ final class AppModel {
         do {
             let feed = try await api.sync(since: session.syncCursor)
             merge(feed: feed, notify: true)
-            evaluateAlerts(notify: true)
+            let waiting = evaluateAlerts(notify: true)
             session.lastSyncAt = .now
+            await writeForecastAlerts(notifying: waiting)
         } catch {
             // Try again at the next scheduled refresh.
         }
@@ -321,7 +324,11 @@ final class AppModel {
 
     // MARK: - Alerts
 
-    func evaluateAlerts(notify: Bool) {
+    /// Runs the on-device engines and stores new alerts. Returns the ids of forecast alerts whose
+    /// notification waits for the AI wording (see `writeForecastAlerts`).
+    @discardableResult
+    func evaluateAlerts(notify: Bool) -> [String] {
+        var deferred: [String] = []
         let preferences = AlertPreferences(lowBalanceThreshold: session.lowBalanceThreshold,
                                            depositsEnabled: session.notifyDeposits,
                                            depositMinimum: session.depositMinimum,
@@ -346,7 +353,9 @@ final class AppModel {
             }
             context.insert(fresh)
             let allowed = alert.kind == .deposit ? session.notifyDeposits : session.notifyAlerts
-            if notify, allowed {
+            if notify, allowed, session.mode == .live, alert.kind == .overdraftRisk || alert.kind == .lowBalance {
+                deferred.append(alert.id)
+            } else if notify, allowed {
                 NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
                                                 urgent: alert.urgent, thread: alert.kind == .deposit ? "deposits" : "alerts")
             }
@@ -358,6 +367,43 @@ final class AppModel {
         }
         try? context.save()
         revision += 1
+        return deferred
+    }
+
+    /// Has the server's AI model rewrite overdraft and low-balance alerts in plain words, with the
+    /// exact day and a concrete fix, then sends any notifications that were waiting on it.
+    /// The maths stays on the phone; if the AI is unavailable the on-device wording is used.
+    func writeForecastAlerts(notifying ids: [String]) async {
+        let pending = Set(ids)
+        let candidates = activeAlerts().filter {
+            ($0.kind == .overdraftRisk || $0.kind == .lowBalance) && ($0.isAIWritten == false || pending.contains($0.id))
+        }
+        guard !candidates.isEmpty else { return }
+        let accountSnapshots = accounts().map(\.snapshot)
+        let forecasts = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold)
+            .forecast(accounts: accountSnapshots, transactions: transactions().map(\.snapshot))
+        var aiCalls = 0
+        for alert in candidates {
+            if session.mode == .live, alert.isAIWritten == false, aiCalls < 3,
+               let accountId = alert.accountId,
+               let forecast = forecasts.first(where: { $0.accountId == accountId }),
+               let account = accountSnapshots.first(where: { $0.id == accountId }) {
+                aiCalls += 1
+                let brief = ForecastBriefRequest.make(forecast: forecast, account: account, allAccounts: accountSnapshots,
+                                                      threshold: session.lowBalanceThreshold, partnerName: session.partnerName)
+                if let insight = try? await api.forecastInsight(brief) {
+                    alert.title = insight.headline
+                    alert.body = insight.notificationBody
+                    alert.isAIWritten = true
+                    try? context.save()
+                    revision += 1
+                }
+            }
+            if pending.contains(alert.id), session.notifyAlerts {
+                NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
+                                                urgent: alert.urgent, thread: "alerts")
+            }
+        }
     }
 
     func activeAlerts() -> [StoredAlert] {

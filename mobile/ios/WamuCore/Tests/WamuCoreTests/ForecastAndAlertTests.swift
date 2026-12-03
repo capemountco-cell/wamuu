@@ -96,3 +96,33 @@ final class ForecastAndAlertTests: XCTestCase {
         XCTAssertEqual(micro?.timeIntervalSince1970 ?? 0, 1_796_276_710.356, accuracy: 0.01)
     }
 }
+
+final class ForecastBriefTests: XCTestCase {
+    func testBriefCarriesExactDatesEventsAndCoverAccounts() {
+        let checking = AccountSnapshot(id: "chk", name: "Joint Checking", kind: .checking, currentBalance: 600, ownership: .joint)
+        let savings = AccountSnapshot(id: "sav", name: "Rainy Day", kind: .savings, currentBalance: 4000, ownership: .mine)
+        var txns: [TransactionSnapshot] = []
+        for month in 1...4 {
+            let date = Fixture.calendar.date(byAdding: .month, value: -month, to: Fixture.date(2026, 3, 25))!
+            txns.append(Fixture.txn("Greenway Apartments", 1800, date, account: "chk", category: "Housing"))
+        }
+        let forecaster = OverdraftForecaster(horizonDays: 14, warningThreshold: 100, calendar: Fixture.calendar)
+        guard let forecast = forecaster.forecast(accounts: [checking, savings], transactions: txns, now: Fixture.now).first else {
+            return XCTFail("no forecast")
+        }
+        XCTAssertEqual(forecast.risk, .high)
+        XCTAssertEqual(forecast.events.first?.amount, -1800)
+
+        let brief = ForecastBriefRequest.make(forecast: forecast, account: checking, allAccounts: [checking, savings],
+                                              threshold: 100, partnerName: "Sam", now: Fixture.now, calendar: Fixture.calendar)
+        XCTAssertEqual(brief.availableNow, 600)
+        XCTAssertEqual(brief.events.first?.name, "Greenway Apartments")
+        XCTAssertNotNil(brief.firstNegativeDate)
+        XCTAssertEqual(brief.coverAccounts.map(\.name), ["Rainy Day"])
+
+        let alert = AlertEngine(calendar: Fixture.calendar).evaluate(accounts: [checking, savings], transactions: txns, now: Fixture.now)
+            .first { $0.kind == .overdraftRisk }
+        XCTAssertNotNil(alert)
+        XCTAssertTrue(alert?.title.contains("may overdraw on ") ?? false, alert?.title ?? "")
+    }
+}
