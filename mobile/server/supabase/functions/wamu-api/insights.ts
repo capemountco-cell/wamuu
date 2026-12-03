@@ -166,7 +166,7 @@ export async function explainForecast(brief: ForecastBrief): Promise<ForecastIns
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify(request),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(12_000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
