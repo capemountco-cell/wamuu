@@ -16,7 +16,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        AvatarView(name: session.myName, color: .wamuRed, size: 52)
+                        AvatarView(name: session.myName, color: Household.palette(session: session).mine, size: 52)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(session.myName).font(.headline)
                             Text(session.mode == .demo ? "Sample household" : "Connected household")
@@ -88,7 +88,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
                 }
-                .tint(.wamuRed)
+                .tint(.wamuNavy)
 
                 if session.mode == .live {
                     Section {

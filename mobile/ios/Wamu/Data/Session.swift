@@ -25,6 +25,9 @@ final class Session {
     var lowBalanceThreshold: Double { didSet { defaults.set(lowBalanceThreshold, forKey: Keys.lowBalance) } }
     var notifyAlerts: Bool { didSet { defaults.set(notifyAlerts, forKey: Keys.notifyAlerts) } }
     var notifyMessages: Bool { didSet { defaults.set(notifyMessages, forKey: Keys.notifyMessages) } }
+    /// Each person's color, mirrored from the household so every screen can read it cheaply.
+    var myColorHex: String? { didSet { defaults.set(myColorHex, forKey: Keys.myColor) } }
+    var partnerColorHex: String? { didSet { defaults.set(partnerColorHex, forKey: Keys.partnerColor) } }
     var notifyDeposits: Bool { didSet { defaults.set(notifyDeposits, forKey: Keys.notifyDeposits) } }
     var depositMinimum: Double { didSet { defaults.set(depositMinimum, forKey: Keys.depositMinimum) } }
 
@@ -42,6 +45,8 @@ final class Session {
         lowBalanceThreshold = defaults.object(forKey: Keys.lowBalance) as? Double ?? 100
         notifyAlerts = defaults.object(forKey: Keys.notifyAlerts) as? Bool ?? true
         notifyMessages = defaults.object(forKey: Keys.notifyMessages) as? Bool ?? true
+        myColorHex = defaults.string(forKey: Keys.myColor)
+        partnerColorHex = defaults.string(forKey: Keys.partnerColor)
         notifyDeposits = defaults.object(forKey: Keys.notifyDeposits) as? Bool ?? true
         depositMinimum = defaults.object(forKey: Keys.depositMinimum) as? Double ?? 0
     }
@@ -65,7 +70,7 @@ final class Session {
 
     func reset() {
         token = nil
-        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor] {
+        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor] {
             defaults.removeObject(forKey: key)
         }
         mode = .onboarding
@@ -76,6 +81,8 @@ final class Session {
         hasHousehold = false
         lastSyncAt = nil
         syncCursor = nil
+        myColorHex = nil
+        partnerColorHex = nil
     }
 
     private enum Keys {
@@ -92,6 +99,8 @@ final class Session {
         static let notifyAlerts = "wamu.notifyAlerts"
         static let notifyMessages = "wamu.notifyMessages"
         static let notifyDeposits = "wamu.notifyDeposits"
+        static let myColor = "wamu.myColor"
+        static let partnerColor = "wamu.partnerColor"
         static let depositMinimum = "wamu.depositMinimum"
     }
 }

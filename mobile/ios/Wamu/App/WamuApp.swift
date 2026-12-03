@@ -18,7 +18,7 @@ struct WamuApp: App {
                 .environment(model)
                 .environment(session)
                 .modelContainer(model.container)
-                .tint(.wamuRed)
+                .tint(.wamuNavy)
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { [model] in
             await model.backgroundRefresh()
@@ -57,10 +57,10 @@ struct RootView: View {
 }
 
 enum AppTab: Hashable {
-    case home
+    case me
+    case together
     case activity
     case bills
-    case accounts
     case insights
 }
 
@@ -71,29 +71,29 @@ struct TransactionLink: Identifiable, Hashable {
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
-    @State private var tab: AppTab = .home
+    @State private var tab: AppTab = .me
     @State private var deepLink: TransactionLink?
     @AppStorage("wamu.askedNotifications") private var askedNotifications = false
 
     var body: some View {
         TabView(selection: $tab) {
-            HomeView(selectTab: { tab = $0 })
-                .tabItem { Label("Home", systemImage: "house.fill") }
-                .tag(AppTab.home)
+            MeView(selectTab: { tab = $0 })
+                .tabItem { Label("Me", systemImage: "person.crop.circle.fill") }
+                .tag(AppTab.me)
+            TogetherView()
+                .tabItem { Label("Together", systemImage: "person.2.fill") }
+                .tag(AppTab.together)
             ActivityView()
                 .tabItem { Label("Activity", systemImage: "list.bullet.rectangle.fill") }
                 .tag(AppTab.activity)
             BillsView()
                 .tabItem { Label("Bills", systemImage: "calendar") }
                 .tag(AppTab.bills)
-            AccountsView()
-                .tabItem { Label("Accounts", systemImage: "building.columns.fill") }
-                .tag(AppTab.accounts)
             InsightsView()
                 .tabItem { Label("Insights", systemImage: "chart.pie.fill") }
                 .tag(AppTab.insights)
         }
-        .tint(.wamuRed)
+        .tint(.wamuNavy)
         .sheet(item: $deepLink) { link in
             NavigationStack {
                 ThreadView(transactionId: link.id)

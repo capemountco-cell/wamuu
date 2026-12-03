@@ -125,4 +125,44 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(model.accounts().isEmpty)
         XCTAssertTrue(model.people().isEmpty)
     }
+
+    func testDemoTogetherLedgerSplitsAndSettles() async {
+        let model = makeModel()
+        model.startDemo(name: "Jordan", partnerName: "Sam")
+        let ledger = model.ledger()
+        XCTAssertFalse(ledger.unsettled.isEmpty, "the sample household should have shared costs to settle")
+        XCTAssertNotEqual(ledger.balance, 0)
+
+        guard let txn = model.transactions().first(where: {
+            $0.splitPercent == nil && $0.amount > 0 && model.ownership(ofTransaction: $0) != .joint
+        }) else {
+            return XCTFail("no personal purchase to split")
+        }
+        let before = model.ledger().balance
+        await model.setSplit(50, txn: txn)
+        let expected = model.ownership(ofTransaction: txn) == .mine ? txn.amount / 2 : -txn.amount / 2
+        XCTAssertEqual(model.ledger().balance - before, expected, accuracy: 0.011)
+
+        await model.settleUp()
+        XCTAssertEqual(model.ledger().balance, 0)
+        XCTAssertTrue(model.ledger().unsettled.isEmpty)
+    }
+
+    func testProfileColorAndPhotoFromHousehold() {
+        let model = makeModel()
+        model.session.myId = "me"
+        model.session.mode = .live
+        let photo = Data([0xFF, 0xD8, 0xFF, 0xE0]).base64EncodedString()
+        let feed = FeedDTO(
+            household: HouseholdDTO(id: "h1", inviteCode: "ABC234", members: [
+                MemberDTO(id: "me", name: "Jordan", color: "#0F766E", avatar: nil),
+                MemberDTO(id: "p", name: "Sam", color: "#0F766E", avatar: photo),
+            ]),
+            accounts: [], transactions: [], messages: [], serverTime: "2026-12-03T10:00:00Z")
+        model.merge(feed: feed, notify: false)
+        XCTAssertEqual(model.session.myColorHex, "#0F766E")
+        XCTAssertNotNil(model.partner?.avatarData)
+        let colors = PersonPalette.resolve(mine: model.session.myColorHex, partner: model.session.partnerColorHex)
+        XCTAssertNotEqual(colors.mine, colors.partner, "both people picking teal must still look different")
+    }
 }

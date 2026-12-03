@@ -12,6 +12,7 @@ struct ThreadView: View {
     @Query private var matches: [Txn]
     @Query(sort: \BankAccount.name) private var accounts: [BankAccount]
     @Query(filter: #Predicate<StoredAlert> { $0.isDismissed == false }) private var alerts: [StoredAlert]
+    @Query private var people: [Person]
     @State private var draft = ""
     @FocusState private var composerFocused: Bool
 
@@ -56,7 +57,10 @@ struct ThreadView: View {
                                 }
                                 MessageBubble(message: message,
                                               isMine: message.authorId == session.myId,
-                                              authorName: model.name(forPerson: message.authorId))
+                                              authorName: model.name(forPerson: message.authorId),
+                                              photo: people.first { $0.id == message.authorId }?.avatarData,
+                                              color: household.color(message.authorId == session.myId ? .mine : .partner),
+                                              softColor: household.softColor(message.authorId == session.myId ? .mine : .partner))
                                     .id(message.id)
                             }
                         }
@@ -75,6 +79,11 @@ struct ThreadView: View {
                 }
                 .safeAreaInset(edge: .bottom) { composer(txn: txn) }
                 .toolbar {
+                    if household.ownership(txn) != .joint {
+                        ToolbarItem(placement: .primaryAction) {
+                            SplitMenu(txn: txn, tint: household.color(household.ownership(txn)))
+                        }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             Task { await model.setReviewed(!txn.reviewed, txn: txn) }
@@ -82,7 +91,7 @@ struct ThreadView: View {
                             Label(txn.reviewed ? "Reviewed" : "Mark reviewed", systemImage: txn.reviewed ? "checkmark.circle.fill" : "checkmark.circle")
                                 .labelStyle(.titleAndIcon)
                         }
-                        .tint(txn.reviewed ? .wamuGreen : .wamuRed)
+                        .tint(txn.reviewed ? .wamuGreen : .wamuNavy)
                     }
                 }
                 .onAppear {
@@ -215,16 +224,61 @@ private struct Tag: View {
     }
 }
 
+/// Split a transaction with your partner, change the split, or stop splitting it.
+struct SplitMenu: View {
+    var txn: Txn
+    var tint: Color
+
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            ForEach([50, 60, 40, 100], id: \.self) { percent in
+                Button {
+                    Task { await model.setSplit(percent, txn: txn) }
+                } label: {
+                    if txn.splitPercent == percent {
+                        Label(SplitMenu.label(percent), systemImage: "checkmark")
+                    } else {
+                        Text(SplitMenu.label(percent))
+                    }
+                }
+            }
+            if txn.splitPercent != nil {
+                Button("Stop splitting", role: .destructive) {
+                    Task { await model.setSplit(nil, txn: txn) }
+                }
+            }
+        } label: {
+            Label(txn.splitPercent.map { "Split \($0)%" } ?? "Split", systemImage: "person.2.fill")
+                .labelStyle(.titleAndIcon)
+        }
+        .tint(tint)
+    }
+
+    /// The other person's share, said plainly.
+    static func label(_ percent: Int) -> String {
+        switch percent {
+        case 100: return "They owe all of it"
+        case 50: return "Split 50/50"
+        default: return "They owe \(percent)%"
+        }
+    }
+}
+
 struct MessageBubble: View {
     var message: ThreadMessage
     var isMine: Bool
     var authorName: String
+    var photo: Data?
+    var color: Color
+    var softColor: Color
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if isMine { Spacer(minLength: 48) }
             if !isMine {
-                AvatarView(name: authorName, color: .wamuPartner, size: 30)
+                PersonAvatar(name: authorName, photo: photo, color: color, softColor: softColor, size: 32)
             }
             VStack(alignment: isMine ? .trailing : .leading, spacing: 3) {
                 Text(message.body)
@@ -232,7 +286,7 @@ struct MessageBubble: View {
                     .foregroundStyle(isMine ? .white : Color.wamuInk)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(isMine ? Color.wamuRed : Color.wamuCard,
+                    .background(isMine ? color : Color.wamuCard,
                                 in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: isMine ? 18 : 4,
                                                            bottomTrailingRadius: isMine ? 4 : 18, topTrailingRadius: 18, style: .continuous))
                     .shadow(color: Color.wamuInk.opacity(isMine ? 0 : 0.05), radius: 4, x: 0, y: 1)
@@ -243,7 +297,7 @@ struct MessageBubble: View {
                 }
             }
             if isMine {
-                AvatarView(name: authorName, color: .wamuRedDeep, size: 30)
+                PersonAvatar(name: authorName, photo: photo, color: color, softColor: softColor, size: 32)
             }
             if !isMine { Spacer(minLength: 48) }
         }

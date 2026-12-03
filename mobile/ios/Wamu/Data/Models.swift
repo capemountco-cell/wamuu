@@ -8,11 +8,23 @@ final class Person {
     @Attribute(.unique) var id: String
     var name: String
     var isMe: Bool
+    /// "#RRGGBB" picked on the profile screen; see `PersonPalette`.
+    var colorHex: String?
+    /// Small JPEG profile photo shown on comments and in Together.
+    @Attribute(.externalStorage) var avatarData: Data?
 
-    init(id: String, name: String, isMe: Bool) {
+    init(id: String, name: String, isMe: Bool, colorHex: String? = nil, avatarData: Data? = nil) {
         self.id = id
         self.name = name
         self.isMe = isMe
+        self.colorHex = colorHex
+        self.avatarData = avatarData
+    }
+
+    var initials: String {
+        let parts = name.split(separator: " ").prefix(2)
+        let letters = parts.compactMap(\.first).map(String.init).joined()
+        return letters.isEmpty ? "?" : letters.uppercased()
     }
 }
 
@@ -59,8 +71,8 @@ final class BankAccount {
         return ownerId == myId ? .mine : .partner
     }
 
-    var snapshot: AccountSnapshot {
-        AccountSnapshot(id: id, name: name, kind: kind, currentBalance: currentBalance, availableBalance: availableBalance, ownership: isJoint ? .joint : .mine)
+    func snapshot(myId: String) -> AccountSnapshot {
+        AccountSnapshot(id: id, name: name, kind: kind, currentBalance: currentBalance, availableBalance: availableBalance, ownership: ownership(myId: myId))
     }
 }
 
@@ -79,6 +91,9 @@ final class Txn {
     var messageCount: Int
     var unreadCount: Int
     var lastMessageAt: Date?
+    /// Share owed by the person who did not pay, when the two of you split this. Nil: not split.
+    var splitPercent: Int?
+    var settled: Bool = false
 
     init(id: String, accountId: String, amount: Double, date: Date, rawName: String, merchant: String, category: String, pending: Bool, reviewed: Bool = false) {
         self.id = id

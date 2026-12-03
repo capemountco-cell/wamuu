@@ -67,6 +67,20 @@ struct APIClient {
         try await send("POST", "/insights/forecast", body: brief, timeout: 15)
     }
 
+    func setSplit(_ percent: Int?, transactionId: String) async throws {
+        let _: OKResponse = try await send("POST", "/split", body: SplitRequest(transactionId: transactionId, percent: percent))
+    }
+
+    func settleUp() async throws {
+        let _: OKResponse = try await send("POST", "/settle", body: EmptyBody())
+    }
+
+    /// Returns the updated household, or nil before the person has joined one.
+    func updateProfile(_ request: ProfileRequest) async throws -> HouseholdDTO? {
+        let reply: ProfileReply = try await send("POST", "/profile", body: request)
+        return reply.household
+    }
+
     func leave() async throws {
         let _: OKResponse = try await send("POST", "/leave", body: EmptyBody())
     }
@@ -97,4 +111,13 @@ struct APIClient {
 
 private struct EmptyBody: Codable {}
 private struct OKResponse: Codable { var ok: Bool }
+
+/// /profile answers with the household, or `{ "ok": true }` before one exists.
+private struct ProfileReply: Decodable {
+    var household: HouseholdDTO?
+
+    init(from decoder: Decoder) throws {
+        household = try? HouseholdDTO(from: decoder)
+    }
+}
 private struct SyncRequest: Codable { var since: String? }

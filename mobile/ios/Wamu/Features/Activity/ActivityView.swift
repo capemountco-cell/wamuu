@@ -68,7 +68,7 @@ struct ActivityView: View {
                                 } label: {
                                     Label("Discuss", systemImage: "bubble.left.and.bubble.right.fill")
                                 }
-                                .tint(.wamuRed)
+                                .tint(.wamuNavy)
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button {
@@ -77,6 +77,14 @@ struct ActivityView: View {
                                     Label(txn.reviewed ? "Unreview" : "Reviewed", systemImage: txn.reviewed ? "arrow.uturn.backward.circle" : "checkmark.circle.fill")
                                 }
                                 .tint(txn.reviewed ? .wamuMuted : .wamuGreen)
+                                if household.ownership(txn) != .joint {
+                                    Button {
+                                        Task { await model.setSplit(txn.splitPercent == nil ? 50 : nil, txn: txn) }
+                                    } label: {
+                                        Label(txn.splitPercent == nil ? "Split" : "Unsplit", systemImage: "person.2.fill")
+                                    }
+                                    .tint(household.color(household.ownership(txn)))
+                                }
                             }
                         }
                     } header: {

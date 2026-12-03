@@ -15,10 +15,40 @@ public struct RegisterResponse: Codable, Sendable, Equatable {
 public struct MemberDTO: Codable, Sendable, Equatable {
     public var id: String
     public var name: String
+    /// The person's color as "#RRGGBB", if they picked one.
+    public var color: String?
+    /// Base64 JPEG profile photo, kept small (256 px).
+    public var avatar: String?
 
-    public init(id: String, name: String) {
+    public init(id: String, name: String, color: String? = nil, avatar: String? = nil) {
         self.id = id
         self.name = name
+        self.color = color
+        self.avatar = avatar
+    }
+}
+
+public struct ProfileRequest: Codable, Sendable {
+    public var color: String?
+    public var avatar: String?
+    /// True to remove the photo.
+    public var clearAvatar: Bool
+
+    public init(color: String? = nil, avatar: String? = nil, clearAvatar: Bool = false) {
+        self.color = color
+        self.avatar = avatar
+        self.clearAvatar = clearAvatar
+    }
+}
+
+public struct SplitRequest: Codable, Sendable {
+    public var transactionId: String
+    /// Share owed by the person who did not pay, 1–100. Nil stops sharing the transaction.
+    public var percent: Int?
+
+    public init(transactionId: String, percent: Int?) {
+        self.transactionId = transactionId
+        self.percent = percent
     }
 }
 
@@ -87,8 +117,13 @@ public struct TransactionDTO: Codable, Sendable, Equatable {
     public var pending: Bool
     public var reviewed: Bool
     public var removed: Bool
+    /// Share owed by the person who did not pay, when the couple splits this transaction.
+    public var splitPercent: Int?
+    public var settled: Bool?
 
-    public init(id: String, accountId: String, amount: Double, date: String, name: String, merchantName: String? = nil, categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool, reviewed: Bool, removed: Bool) {
+    public init(id: String, accountId: String, amount: Double, date: String, name: String, merchantName: String? = nil, categoryPrimary: String? = nil, categoryDetailed: String? = nil, pending: Bool, reviewed: Bool, removed: Bool, splitPercent: Int? = nil, settled: Bool? = nil) {
+        self.splitPercent = splitPercent
+        self.settled = settled
         self.id = id
         self.accountId = accountId
         self.amount = amount

@@ -63,6 +63,8 @@ final class AppModel {
         return try? context.fetch(descriptor).first
     }
 
+    func accountSnapshots() -> [AccountSnapshot] { accounts().map { $0.snapshot(myId: session.myId) } }
+
     var me: Person? { people().first(where: \.isMe) }
     var partner: Person? { people().first { !$0.isMe } }
 
@@ -74,11 +76,7 @@ final class AppModel {
     }
 
     func color(for ownership: Ownership) -> Color {
-        switch ownership {
-        case .mine: return .wamuRed
-        case .partner: return .wamuPartner
-        case .joint: return .wamuGold
-        }
+        Household.palette(session: session).color(ownership)
     }
 
     func label(for ownership: Ownership) -> String {
@@ -126,6 +124,8 @@ final class AppModel {
         session.myId = SampleData.myId
         session.myName = name
         session.partnerName = partnerName
+        session.myColorHex = nil
+        session.partnerColorHex = nil
         session.inviteCode = nil
         session.hasHousehold = true
         SampleData.seed(into: context, myName: name, partnerName: partnerName)
@@ -156,15 +156,20 @@ final class AppModel {
         session.inviteCode = household.inviteCode
         let existing = Dictionary(uniqueKeysWithValues: people().map { ($0.id, $0) })
         for member in household.members {
+            let photo = member.avatar.flatMap { Data(base64Encoded: $0) }
             if let person = existing[member.id] {
                 person.name = member.name
                 person.isMe = member.id == session.myId
+                person.colorHex = member.color
+                person.avatarData = photo
             } else {
-                context.insert(Person(id: member.id, name: member.name, isMe: member.id == session.myId))
+                context.insert(Person(id: member.id, name: member.name, isMe: member.id == session.myId, colorHex: member.color, avatarData: photo))
             }
         }
+        session.myColorHex = household.members.first { $0.id == session.myId }?.color
         if let partner = household.members.first(where: { $0.id != session.myId }) {
             session.partnerName = partner.name
+            session.partnerColorHex = partner.color
         }
     }
 
@@ -290,9 +295,13 @@ final class AppModel {
                 txn.pending = dto.pending
                 txn.reviewed = dto.reviewed
                 txn.isRemoved = dto.removed
+                txn.splitPercent = dto.splitPercent
+                txn.settled = dto.settled ?? false
             } else if !dto.removed {
                 let txn = Txn(id: dto.id, accountId: dto.accountId, amount: dto.amount, date: date, rawName: dto.name,
                               merchant: merchant, category: category, pending: dto.pending, reviewed: dto.reviewed)
+                txn.splitPercent = dto.splitPercent
+                txn.settled = dto.settled ?? false
                 context.insert(txn)
                 existingTxns[dto.id] = txn
             }
@@ -333,7 +342,7 @@ final class AppModel {
                                            depositsEnabled: session.notifyDeposits,
                                            depositMinimum: session.depositMinimum,
                                            partnerName: session.partnerName)
-        let results = AlertEngine(preferences: preferences).evaluate(accounts: accounts().map(\.snapshot), transactions: transactions().map(\.snapshot))
+        let results = AlertEngine(preferences: preferences).evaluate(accounts: accountSnapshots(), transactions: transactions().map(\.snapshot))
         let stored = (try? context.fetch(FetchDescriptor<StoredAlert>())) ?? []
         let knownIds = Set(stored.map(\.id))
         let activeIds = Set(results.map(\.id))
@@ -379,17 +388,17 @@ final class AppModel {
             ($0.kind == .overdraftRisk || $0.kind == .lowBalance) && ($0.isAIWritten == false || pending.contains($0.id))
         }
         guard !candidates.isEmpty else { return }
-        let accountSnapshots = accounts().map(\.snapshot)
+        let snaps = accountSnapshots()
         let forecasts = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold)
-            .forecast(accounts: accountSnapshots, transactions: transactions().map(\.snapshot))
+            .forecast(accounts: snaps, transactions: transactions().map(\.snapshot))
         var aiCalls = 0
         for alert in candidates {
             if session.mode == .live, alert.isAIWritten == false, aiCalls < 3,
                let accountId = alert.accountId,
                let forecast = forecasts.first(where: { $0.accountId == accountId }),
-               let account = accountSnapshots.first(where: { $0.id == accountId }) {
+               let account = snaps.first(where: { $0.id == accountId }) {
                 aiCalls += 1
-                let brief = ForecastBriefRequest.make(forecast: forecast, account: account, allAccounts: accountSnapshots,
+                let brief = ForecastBriefRequest.make(forecast: forecast, account: account, allAccounts: snaps,
                                                       threshold: session.lowBalanceThreshold, partnerName: session.partnerName)
                 if let insight = try? await api.forecastInsight(brief) {
                     alert.title = insight.headline
@@ -473,6 +482,69 @@ final class AppModel {
         guard session.mode == .live else { return }
         do {
             try await api.setReviewed(reviewed, transactionId: txn.id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Together
+
+    /// Every split transaction plus joint-account spending, as the Together ledger sees it.
+    func ledger() -> SplitLedger {
+        let owners = ownershipMap()
+        let entries = transactions()
+            .filter { $0.splitPercent != nil }
+            .map { LedgerEntry(id: $0.id, amount: $0.amount, date: $0.date, payer: owners[$0.accountId] ?? .joint,
+                               splitPercent: $0.splitPercent, settled: $0.settled) }
+        return SplitLedger(entries: entries)
+    }
+
+    /// Shares a transaction with your partner (`percent` is what the other person owes) or stops sharing it.
+    func setSplit(_ percent: Int?, txn: Txn) async {
+        txn.splitPercent = percent
+        txn.settled = false
+        try? context.save()
+        revision += 1
+        guard session.mode == .live else { return }
+        do {
+            try await api.setSplit(percent, transactionId: txn.id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Marks everything split so far as paid back.
+    func settleUp() async {
+        for txn in transactions() where txn.splitPercent != nil && !txn.settled {
+            txn.settled = true
+        }
+        try? context.save()
+        revision += 1
+        guard session.mode == .live else { return }
+        do {
+            try await api.settleUp()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - Profile
+
+    /// Saves your color and photo. The photo is shrunk to a small JPEG before it leaves the phone.
+    func updateProfile(color: String? = nil, photo: Data? = nil, clearPhoto: Bool = false) async {
+        let jpeg = photo.flatMap(ProfilePhoto.thumbnail)
+        if let me {
+            if let color { me.colorHex = color }
+            if clearPhoto { me.avatarData = nil } else if let jpeg { me.avatarData = jpeg }
+        }
+        if let color { session.myColorHex = color }
+        try? context.save()
+        revision += 1
+        guard session.mode == .live else { return }
+        do {
+            let household = try await api.updateProfile(ProfileRequest(color: color, avatar: jpeg?.base64EncodedString(), clearAvatar: clearPhoto))
+            if let household { apply(household: household) }
+            try? context.save()
         } catch {
             errorMessage = error.localizedDescription
         }

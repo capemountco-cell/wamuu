@@ -127,6 +127,21 @@ enum SampleData {
         add("BESTBUY 00012345", 649.99, daysAgo(6), "acc-joint-cc", "Shopping", merchant: "Best Buy")
         add("AMAZON REFUND RETURNED TV", -562.85, daysAgo(2), "acc-joint-cc", "Shopping", merchant: "Amazon Refund")
 
+        // Shared costs paid from personal accounts, split with the other person (the Together ledger).
+        // Anything older than about a month was settled up already.
+        let personal: Set<String> = ["acc-my-chk", "acc-pt-chk"]
+        for txn in txns where personal.contains(txn.accountId) && txn.amount > 0 && txn.date >= daysAgo(60) {
+            let sharedMeal = txn.category == "Dining" && txn.amount >= 40
+            let sharedBill = txn.merchant == "Verizon" || txn.category == "Groceries" || txn.category == "Entertainment"
+            if sharedMeal || sharedBill {
+                txn.splitPercent = txn.category == "Groceries" ? 60 : 50
+                txn.settled = txn.date < daysAgo(30)
+            }
+        }
+        if let coffee = txns.last(where: { $0.merchant == "Blue Bottle Coffee" && abs($0.amount - 6.75) < 0.01 }) {
+            coffee.splitPercent = 50
+        }
+
         for txn in txns {
             txn.reviewed = txn.date < daysAgo(14)
             context.insert(txn)

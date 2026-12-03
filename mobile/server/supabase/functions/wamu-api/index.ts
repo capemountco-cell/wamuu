@@ -80,7 +80,7 @@ function requireHousehold(member: Member): string {
 
 async function householdDTO(householdId: string) {
   const { data: household } = await db.from("wamu_households").select("id,invite_code").eq("id", householdId).single();
-  const { data: members } = await db.from("wamu_members").select("id,name").eq("household_id", householdId).order("created_at");
+  const { data: members } = await db.from("wamu_members").select("id,name,color,avatar").eq("household_id", householdId).order("created_at");
   return { id: household!.id, inviteCode: household!.invite_code, members: members ?? [] };
 }
 
@@ -149,8 +149,11 @@ async function syncItem(item: Item) {
     const now = new Date().toISOString();
     const changed = [...page.added, ...page.modified].filter((t) => known.has(t.account_id));
     if (changed.length > 0) {
-      const { data: existing } = await db.from("wamu_transactions").select("id,reviewed").in("id", changed.map((t) => t.transaction_id));
+      const { data: existing } = await db.from("wamu_transactions").select("id,reviewed,split_percent,settled").in("id", changed.map((t) => t.transaction_id));
       const reviewed = new Map<string, boolean>((existing ?? []).map((t): [string, boolean] => [t.id, t.reviewed]));
+      const splits = new Map<string, { split_percent: number | null; settled: boolean }>(
+        (existing ?? []).map((t): [string, { split_percent: number | null; settled: boolean }] => [t.id, { split_percent: t.split_percent, settled: t.settled }]),
+      );
       const rows = changed.map((t) => ({
         id: t.transaction_id,
         account_id: t.account_id,
@@ -163,6 +166,8 @@ async function syncItem(item: Item) {
         category_detailed: t.personal_finance_category?.detailed ?? null,
         pending: t.pending,
         reviewed: reviewed.get(t.transaction_id) ?? false,
+        split_percent: splits.get(t.transaction_id)?.split_percent ?? null,
+        settled: splits.get(t.transaction_id)?.settled ?? false,
         removed: false,
         updated_at: now,
       }));
@@ -213,6 +218,8 @@ async function feed(householdId: string, since: string | null) {
       pending: t.pending,
       reviewed: t.reviewed,
       removed: t.removed,
+      splitPercent: t.split_percent,
+      settled: t.settled,
     })),
     messages: (messages ?? []).map((m) => ({
       id: m.id,
@@ -250,6 +257,26 @@ async function route(req: Request): Promise<Response> {
 
   if (method === "GET" && path === "/me") {
     return json({ memberId: member.id, name: member.name, household: member.household_id ? await householdDTO(member.household_id) : null });
+  }
+
+  if (method === "POST" && path === "/profile") {
+    const update: Record<string, string | null> = {};
+    if (typeof body.color === "string") {
+      if (!/^#[0-9a-fA-F]{6}$/.test(body.color)) throw new HttpError(400, "Color must look like #RRGGBB");
+      update.color = body.color.toUpperCase();
+    }
+    if (body.clearAvatar === true) {
+      update.avatar = null;
+    } else if (typeof body.avatar === "string") {
+      // A 256 px JPEG is about 20 KB; refuse anything far larger so the household feed stays light.
+      if (body.avatar.length > 120_000 || !/^[A-Za-z0-9+/=]+$/.test(body.avatar)) throw new HttpError(400, "Photo is too large or not a JPEG.");
+      update.avatar = body.avatar;
+    }
+    if (Object.keys(update).length > 0) {
+      const { error } = await db.from("wamu_members").update(update).eq("id", member.id);
+      if (error) throw new HttpError(500, error.message);
+    }
+    return json(member.household_id ? await householdDTO(member.household_id) : { ok: true });
   }
 
   if (method === "POST" && path === "/household") {
@@ -359,6 +386,29 @@ async function route(req: Request): Promise<Response> {
       .update({ reviewed: Boolean(body.reviewed), updated_at: new Date().toISOString() })
       .eq("id", String(body.transactionId ?? ""))
       .eq("household_id", householdId);
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/split") {
+    const percent = body.percent === null || body.percent === undefined ? null : Math.round(Number(body.percent));
+    if (percent !== null && (!Number.isFinite(percent) || percent < 1 || percent > 100)) throw new HttpError(400, "Split must be 1 to 100 percent");
+    const { error } = await db
+      .from("wamu_transactions")
+      .update({ split_percent: percent, settled: false, updated_at: new Date().toISOString() })
+      .eq("id", String(body.transactionId ?? ""))
+      .eq("household_id", householdId);
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/settle") {
+    const { error } = await db
+      .from("wamu_transactions")
+      .update({ settled: true, updated_at: new Date().toISOString() })
+      .eq("household_id", householdId)
+      .not("split_percent", "is", null)
+      .eq("settled", false);
     if (error) throw new HttpError(500, error.message);
     return json({ ok: true });
   }

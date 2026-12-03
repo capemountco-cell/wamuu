@@ -24,6 +24,42 @@ struct AvatarView: View {
     }
 }
 
+/// A person's profile photo ringed in their color, or their initials when there is no photo.
+struct PersonAvatar: View {
+    var name: String
+    var photo: Data?
+    var color: Color
+    var softColor: Color
+    var size: CGFloat = 36
+
+    var body: some View {
+        let ring = max(2, size * 0.07)
+        ZStack {
+            if let photo, let image = UIImage(data: photo) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                softColor
+                Text(initials)
+                    .font(.system(size: size * 0.34, weight: .heavy))
+                    .foregroundStyle(color)
+            }
+        }
+        .frame(width: size - ring * 2, height: size - ring * 2)
+        .clipShape(Circle())
+        .padding(ring)
+        .overlay(Circle().stroke(color, lineWidth: ring))
+        .frame(width: size, height: size)
+        .accessibilityLabel(name)
+    }
+
+    private var initials: String {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}
+
 /// Category glyph in a rounded tile, optionally badged with the owner's avatar like a shared feed.
 struct CategoryIcon: View {
     var category: String

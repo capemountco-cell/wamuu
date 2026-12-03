@@ -7,9 +7,18 @@ struct Household {
     var myId: String
     var myName: String
     var partnerName: String
+    var colors: PersonColors
+
+    @MainActor
+    static func palette(session: Session) -> PersonColors {
+        let resolved = PersonPalette.resolve(mine: session.myColorHex, partner: session.partnerColorHex)
+        return PersonColors(mine: Color(hexString: resolved.mine.hex), mineSoft: Color(hexString: resolved.mine.softHex),
+                            partner: Color(hexString: resolved.partner.hex), partnerSoft: Color(hexString: resolved.partner.softHex))
+    }
 
     @MainActor
     init(accounts: [BankAccount], session: Session) {
+        colors = Household.palette(session: session)
         accountsById = Dictionary(accounts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         myId = session.myId
         myName = session.greetingName.isEmpty ? "You" : session.greetingName
@@ -20,13 +29,8 @@ struct Household {
         accountsById[txn.accountId]?.ownership(myId: myId) ?? .joint
     }
 
-    func color(_ ownership: Ownership) -> Color {
-        switch ownership {
-        case .mine: return .wamuRed
-        case .partner: return .wamuPartner
-        case .joint: return .wamuGold
-        }
-    }
+    func color(_ ownership: Ownership) -> Color { colors.color(ownership) }
+    func softColor(_ ownership: Ownership) -> Color { colors.soft(ownership) }
 
     func label(_ ownership: Ownership) -> String {
         switch ownership {
@@ -43,6 +47,30 @@ struct Household {
     }
 }
 
+/// The two people's colors (see `PersonPalette`), plus the shared color for joint accounts.
+struct PersonColors {
+    var mine: Color
+    var mineSoft: Color
+    var partner: Color
+    var partnerSoft: Color
+
+    func color(_ ownership: Ownership) -> Color {
+        switch ownership {
+        case .mine: return mine
+        case .partner: return partner
+        case .joint: return .wamuGold
+        }
+    }
+
+    func soft(_ ownership: Ownership) -> Color {
+        switch ownership {
+        case .mine: return mineSoft
+        case .partner: return partnerSoft
+        case .joint: return .wamuGoldSoft
+        }
+    }
+}
+
 enum DayFormat {
     static func header(_ date: Date) -> String {
         let calendar = Calendar.current
@@ -53,6 +81,11 @@ enum DayFormat {
 
     static func short(_ date: Date) -> String {
         date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// "Fri, Dec 11"
+    static func weekdayShort(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 }
 

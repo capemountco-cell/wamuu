@@ -9,31 +9,42 @@ extension Color {
                   opacity: opacity)
     }
 
-    /// Warm cream page background.
-    static let wamuCream = Color(hex: 0xFAF4EF)
+    /// "#RRGGBB" from the server or `PersonPalette`.
+    init(hexString: String) {
+        let digits = hexString.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
+        self.init(hex: UInt32(digits, radix: 16) ?? 0x111827)
+    }
+
+    /// Cool mist page background, matching the gray footer of Plaid's sheets.
+    static let wamuCream = Color(hex: 0xF5F7FA)
     /// Card surface.
     static let wamuCard = Color.white
-    /// Brand coral red.
-    static let wamuRed = Color(hex: 0xDE4A3F)
-    static let wamuRedDeep = Color(hex: 0xB9342B)
-    static let wamuRedSoft = Color(hex: 0xFBE3DF)
+    /// Primary actions and headings.
+    static let wamuNavy = Color(hex: 0x0A2540)
+    /// Brand coral, used for warnings. Dark enough for small text on white.
+    static let wamuRed = Color(hex: 0xC2412D)
+    static let wamuRedDeep = Color(hex: 0x9A2F1F)
+    static let wamuRedSoft = Color(hex: 0xFDECE8)
     /// Primary text.
-    static let wamuInk = Color(hex: 0x1F1A17)
+    static let wamuInk = Color(hex: 0x111827)
     /// Secondary text.
-    static let wamuMuted = Color(hex: 0x8A7F78)
-    static let wamuLine = Color(hex: 0xEFE6DF)
-    static let wamuGreen = Color(hex: 0x2E7D55)
-    static let wamuGreenSoft = Color(hex: 0xE2F1E8)
-    /// Partner accent: deep evergreen.
-    static let wamuPartner = Color(hex: 0x2F6B5E)
-    static let wamuGold = Color(hex: 0xE5A23A)
-    static let wamuSection = Color(hex: 0xF4ECE6)
+    static let wamuMuted = Color(hex: 0x4B5563)
+    static let wamuLine = Color(hex: 0xE3E8EF)
+    static let wamuGreen = Color(hex: 0x12805C)
+    static let wamuGreenSoft = Color(hex: 0xE7F4EE)
+    /// Default partner color; the real one comes from the household (see `PersonColors`).
+    static let wamuPartner = Color(hex: 0x3730A3)
+    /// Joint accounts.
+    static let wamuGold = Color(hex: 0xA16207)
+    static let wamuGoldSoft = Color(hex: 0xFBF1DD)
+    static let wamuSection = Color(hex: 0xEEF1F5)
+    static let wamuLink = Color(hex: 0x2F5FD0)
 }
 
 enum WamuFont {
-    /// Editorial serif used for headlines and large numbers.
-    static func display(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
-        .system(size: size, weight: weight, design: .serif)
+    /// Headlines: clean sans-serif so the hand-off into Plaid Link feels seamless.
+    static func display(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        .system(size: size, weight: weight == .semibold ? .bold : weight)
     }
 
     static func number(_ size: CGFloat, weight: Font.Weight = .semibold) -> Font {
@@ -55,7 +66,7 @@ struct CardBackground: ViewModifier {
         content
             .padding(padding)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .shadow(color: Color.wamuInk.opacity(0.05), radius: 12, x: 0, y: 4)
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
     }
 }
 
@@ -66,7 +77,7 @@ extension View {
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
-    var background: Color = .wamuRed
+    var background: Color = .wamuNavy
     var foreground: Color = .white
 
     func makeBody(configuration: Configuration) -> some View {

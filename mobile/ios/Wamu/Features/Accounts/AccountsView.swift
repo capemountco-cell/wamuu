@@ -30,7 +30,7 @@ struct AccountsView: View {
                     VStack(spacing: 14) {
                         WamuSegmented(options: [(AccountScope.all, "All"), (.mine, household.myName), (.partner, household.partnerName), (.joint, "Joint")], selection: $scope)
                         HStack {
-                            AvatarView(name: session.myName, color: .wamuRed, size: 52)
+                            AvatarView(name: session.myName, color: household.colors.mine, size: 52)
                             Spacer()
                             VStack(spacing: 2) {
                                 Text(Money.format(visible.reduce(0) { $0 + $1.signedBalance }))
@@ -43,7 +43,7 @@ struct AccountsView: View {
                                     .foregroundStyle(Color.wamuMuted)
                             }
                             Spacer()
-                            AvatarView(name: household.partnerName, color: .wamuPartner, size: 52)
+                            AvatarView(name: household.partnerName, color: household.colors.partner, size: 52)
                         }
                     }
                     .wamuCard()
@@ -291,7 +291,7 @@ struct AccountDetailView: View {
                     .padding(.vertical, 6)
                 }
                 if account.kind.isSpendingCash,
-                   let forecast = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold).forecast(accounts: [account.snapshot], transactions: txns.map(\.snapshot)).first {
+                   let forecast = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold).forecast(accounts: [account.snapshot(myId: session.myId)], transactions: txns.map(\.snapshot)).first {
                     Section("Next 14 days") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Lowest: \(Money.format(forecast.lowestBalance)) on \(DayFormat.short(forecast.lowestDate))")

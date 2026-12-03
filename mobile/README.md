@@ -49,3 +49,11 @@ function (service role) can reach them. `GET /health` reports whether Plaid is c
 CI (`.github/workflows/ios.yml`) runs on a GitHub macOS runner: `swift test` for WamuCore, `xcodegen generate`,
 the app tests on a simulator, then an unsigned Release build packaged as `WAMU.ipa` (Payload/Wamu.app zipped) and
 uploaded as the `WAMU-ipa` artifact. Install it with Sideloadly, which signs it with your Apple ID.
+
+## Me and Together
+
+- **Me** is the first tab: only the accounts that are yours, safe-to-spend until your next paycheck, what you spent this month, and your checking forecast. "Hide amounts" masks the numbers.
+- **Together** is the shared ledger. Split a transaction from Activity (swipe left, Split) or from its thread (Split menu); the other person's share is added to who-owes-whom. Amounts and dots use the color of whoever paid; a row someone commented on shows the commenters' photos. Settle up marks every split so far as paid back.
+- **Profile** (tap your photo on Me): pick a photo and a color. The two of you can never have the same color; photos are shrunk to a 256 px JPEG before they are synced.
+
+Server routes: `POST /profile`, `POST /split`, `POST /settle`. Schema: `supabase/sql/002_profiles_and_splits.sql`.
