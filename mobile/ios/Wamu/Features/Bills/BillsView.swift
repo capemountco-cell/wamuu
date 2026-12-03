@@ -259,7 +259,7 @@ private struct CalendarCard: View {
             .foregroundStyle(Color.wamuInk)
 
             LazyVGrid(columns: columns, spacing: 4) {
-                ForEach(Array(calendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(Color.wamuMuted)
@@ -273,6 +273,12 @@ private struct CalendarCard: View {
             }
         }
         .wamuCard()
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let shift = calendar.firstWeekday - 1
+        return Array(symbols[shift...] + symbols[..<shift])
     }
 
     private var leadingBlanks: Int {

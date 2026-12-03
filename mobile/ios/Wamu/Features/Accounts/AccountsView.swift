@@ -60,11 +60,11 @@ struct AccountsView: View {
                         }
                     }
 
-                    ForEach(groups(visible), id: \.0) { group in
+                    ForEach(groups(visible), id: \.title) { group in
                         VStack(alignment: .leading, spacing: 8) {
-                            SectionHeader(title: group.0, trailing: Money.format(group.1.reduce(0) { $0 + $1.signedBalance }))
+                            SectionHeader(title: group.title, trailing: Money.format(group.accounts.reduce(0) { $0 + $1.signedBalance }))
                             VStack(spacing: 0) {
-                                ForEach(Array(group.1.enumerated()), id: \.element.id) { index, account in
+                                ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
                                     if index > 0 { Divider().padding(.leading, 60) }
                                     NavigationLink {
                                         AccountDetailView(accountId: account.id)
@@ -113,7 +113,12 @@ struct AccountsView: View {
         }
     }
 
-    private func groups(_ accounts: [BankAccount]) -> [(String, [BankAccount])] {
+    private struct AccountGroup {
+        var title: String
+        var accounts: [BankAccount]
+    }
+
+    private func groups(_ accounts: [BankAccount]) -> [AccountGroup] {
         let order: [(String, Set<AccountKind>)] = [
             ("Cash & Checking", [.checking]),
             ("Cards", [.credit]),
@@ -122,7 +127,7 @@ struct AccountsView: View {
         ]
         return order.compactMap { title, kinds in
             let items = accounts.filter { kinds.contains($0.kind) }
-            return items.isEmpty ? nil : (title, items)
+            return items.isEmpty ? nil : AccountGroup(title: title, accounts: items)
         }
     }
 }
@@ -207,16 +212,27 @@ struct ForecastCard: View {
 struct ForecastChart: View {
     var forecast: BalanceForecast
 
-    var body: some View {
+    struct Point: Identifiable {
+        var day: Date
+        var balance: Double
+        var id: Date { day }
+    }
+
+    private var points: [Point] {
         let start = Calendar.current.startOfDay(for: .now)
-        let points = [(start, forecast.startingBalance)] + forecast.daily.enumerated().map { index, value in
-            (Calendar.current.date(byAdding: .day, value: index + 1, to: start) ?? start, value)
+        var result = [Point(day: start, balance: forecast.startingBalance)]
+        for (index, value) in forecast.daily.enumerated() {
+            result.append(Point(day: Calendar.current.date(byAdding: .day, value: index + 1, to: start) ?? start, balance: value))
         }
+        return result
+    }
+
+    var body: some View {
         Chart {
-            ForEach(points, id: \.0) { point in
-                AreaMark(x: .value("Day", point.0), y: .value("Balance", point.1))
+            ForEach(points) { point in
+                AreaMark(x: .value("Day", point.day), y: .value("Balance", point.balance))
                     .foregroundStyle(LinearGradient(colors: [Color.wamuRed.opacity(0.25), Color.wamuRed.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Day", point.0), y: .value("Balance", point.1))
+                LineMark(x: .value("Day", point.day), y: .value("Balance", point.balance))
                     .foregroundStyle(Color.wamuRed)
                     .interpolationMethod(.monotone)
             }

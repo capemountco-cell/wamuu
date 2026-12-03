@@ -120,7 +120,8 @@ struct WamuSegmented<Value: Hashable>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(options, id: \.0) { option in
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
                 Button {
                     withAnimation(.snappy) { selection = option.0 }
                 } label: {

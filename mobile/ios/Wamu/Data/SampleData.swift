@@ -17,7 +17,7 @@ enum SampleData {
         }
 
         mutating func amount(_ low: Double, _ high: Double) -> Double {
-            (low + (high - low) * next() * 100).rounded() / 100
+            ((low + (high - low) * next()) * 100).rounded() / 100
         }
 
         mutating func pick<T>(_ items: [T]) -> T {
