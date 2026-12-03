@@ -11,7 +11,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABA
   auth: { persistSession: false },
 });
 
-const PLAID_ENV = Deno.env.get("PLAID_ENV") ?? "sandbox";
+const PLAID_ENV = (Deno.env.get("PLAID_ENV") ?? "sandbox").trim().toLowerCase();
 const PLAID_BASE = PLAID_ENV === "production" ? "https://production.plaid.com" : "https://sandbox.plaid.com";
 
 class HttpError extends Error {

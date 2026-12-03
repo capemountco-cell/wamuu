@@ -21,7 +21,7 @@ struct AccountsView: View {
         let household = Household(accounts: accounts, session: session)
         let visible = accounts.filter { matches($0) }
         let forecasts = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold)
-            .forecast(accounts: visible.map(\.snapshot), transactions: txns.map(\.snapshot))
+            .forecast(accounts: visible.map { $0.snapshot(myId: session.myId) }, transactions: txns.map(\.snapshot))
             .filter { $0.risk != .none }
 
         NavigationStack {
