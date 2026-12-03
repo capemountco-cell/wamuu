@@ -1,0 +1,307 @@
+import Charts
+import SwiftData
+import SwiftUI
+import WamuCore
+
+enum AccountScope: Hashable {
+    case all
+    case mine
+    case partner
+    case joint
+}
+
+struct AccountsView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Session.self) private var session
+    @Query(sort: \BankAccount.name) private var accounts: [BankAccount]
+    @Query(filter: #Predicate<Txn> { $0.isRemoved == false }, sort: \Txn.date, order: .reverse) private var txns: [Txn]
+    @State private var scope: AccountScope = .all
+
+    var body: some View {
+        let household = Household(accounts: accounts, session: session)
+        let visible = accounts.filter { matches($0) }
+        let forecasts = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold)
+            .forecast(accounts: visible.map(\.snapshot), transactions: txns.map(\.snapshot))
+            .filter { $0.risk != .none }
+
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 14) {
+                        WamuSegmented(options: [(AccountScope.all, "All"), (.mine, household.myName), (.partner, household.partnerName), (.joint, "Joint")], selection: $scope)
+                        HStack {
+                            AvatarView(name: session.myName, color: .wamuRed, size: 52)
+                            Spacer()
+                            VStack(spacing: 2) {
+                                Text(Money.format(visible.reduce(0) { $0 + $1.signedBalance }))
+                                    .font(WamuFont.display(28, weight: .bold))
+                                    .foregroundStyle(Color.wamuInk)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.6)
+                                Text("Net worth · \(visible.count) account\(visible.count == 1 ? "" : "s")")
+                                    .font(.footnote)
+                                    .foregroundStyle(Color.wamuMuted)
+                            }
+                            Spacer()
+                            AvatarView(name: household.partnerName, color: .wamuPartner, size: 52)
+                        }
+                    }
+                    .wamuCard()
+
+                    ForEach(forecasts, id: \.accountId) { forecast in
+                        ForecastCard(forecast: forecast)
+                    }
+
+                    if accounts.isEmpty {
+                        if session.mode == .live {
+                            ConnectBankCard()
+                        } else {
+                            EmptyStateView(symbol: "building.columns", title: "No accounts", message: "Accounts you connect appear here.")
+                        }
+                    }
+
+                    ForEach(groups(visible), id: \.0) { group in
+                        VStack(alignment: .leading, spacing: 8) {
+                            SectionHeader(title: group.0, trailing: Money.format(group.1.reduce(0) { $0 + $1.signedBalance }))
+                            VStack(spacing: 0) {
+                                ForEach(Array(group.1.enumerated()), id: \.element.id) { index, account in
+                                    if index > 0 { Divider().padding(.leading, 60) }
+                                    NavigationLink {
+                                        AccountDetailView(accountId: account.id)
+                                    } label: {
+                                        AccountRow(account: account, household: household)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button {
+                                            Task { await model.setJoint(!account.isJoint, account: account) }
+                                        } label: {
+                                            Label(account.isJoint ? "Mark as personal" : "Mark as joint", systemImage: account.isJoint ? "person.fill" : "person.2.fill")
+                                        }
+                                    }
+                                }
+                            }
+                            .wamuCard(padding: 12)
+                        }
+                    }
+                }
+                .padding(Metrics.pagePadding)
+            }
+            .background(Color.wamuCream.ignoresSafeArea())
+            .refreshable { await model.refresh() }
+            .navigationTitle("Balances")
+            .toolbar {
+                if session.mode == .live {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button {
+                            Task { await model.linkBank() }
+                        } label: {
+                            if model.isLinking { ProgressView() } else { Text("Add") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func matches(_ account: BankAccount) -> Bool {
+        switch scope {
+        case .all: return true
+        case .mine: return account.ownership(myId: session.myId) == .mine
+        case .partner: return account.ownership(myId: session.myId) == .partner
+        case .joint: return account.isJoint
+        }
+    }
+
+    private func groups(_ accounts: [BankAccount]) -> [(String, [BankAccount])] {
+        let order: [(String, Set<AccountKind>)] = [
+            ("Cash & Checking", [.checking]),
+            ("Cards", [.credit]),
+            ("Savings & Investments", [.savings, .investment]),
+            ("Loans & Other", [.loan, .other]),
+        ]
+        return order.compactMap { title, kinds in
+            let items = accounts.filter { kinds.contains($0.kind) }
+            return items.isEmpty ? nil : (title, items)
+        }
+    }
+}
+
+struct AccountRow: View {
+    var account: BankAccount
+    var household: Household
+
+    var body: some View {
+        let owner = account.ownership(myId: household.myId)
+        HStack(spacing: 12) {
+            ZStack(alignment: .bottomTrailing) {
+                Text(String((account.institution ?? account.name).prefix(1)))
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(InstitutionColor.color(for: account.institution ?? account.name), in: Circle())
+                Circle()
+                    .fill(household.color(owner))
+                    .frame(width: 16, height: 16)
+                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .offset(x: 3, y: 3)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(account.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.wamuInk)
+                    .lineLimit(1)
+                Text([account.institution, account.mask.map { "••\($0)" }].compactMap { $0 }.joined(separator: " "))
+                    .font(.footnote)
+                    .foregroundStyle(Color.wamuMuted)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(Money.format(account.signedBalance))
+                    .font(WamuFont.number(16))
+                    .foregroundStyle(account.signedBalance < 0 ? Color.wamuRed : Color.wamuInk)
+                Text(household.label(owner))
+                    .font(.caption)
+                    .foregroundStyle(Color.wamuMuted)
+            }
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color.wamuLine)
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 60)
+        .contentShape(Rectangle())
+    }
+}
+
+enum InstitutionColor {
+    static func color(for name: String) -> Color {
+        let palette: [UInt32] = [0x1F5FAD, 0xC8102E, 0x5B2A86, 0x00704A, 0x0B6E99, 0xD35400, 0x2C3E50, 0x8E44AD]
+        let hash = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7FFF_FFFF }
+        return Color(hex: palette[hash % palette.count])
+    }
+}
+
+struct ForecastCard: View {
+    var forecast: BalanceForecast
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: forecast.risk >= .high ? "exclamationmark.triangle.fill" : "gauge.with.dots.needle.33percent")
+                    .foregroundStyle(forecast.risk >= .high ? Color.wamuRed : Color.wamuGold)
+                Text(forecast.risk == .overdrawn ? "\(forecast.accountName) is overdrawn" : "\(forecast.accountName) may run low")
+                    .font(.headline)
+                    .foregroundStyle(Color.wamuInk)
+            }
+            Text("Lowest projected balance: \(Money.format(forecast.lowestBalance)) on \(forecast.lowestDate.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())).")
+                .font(.subheadline)
+                .foregroundStyle(Color.wamuMuted)
+            ForecastChart(forecast: forecast)
+                .frame(height: 90)
+        }
+        .wamuCard()
+    }
+}
+
+struct ForecastChart: View {
+    var forecast: BalanceForecast
+
+    var body: some View {
+        let start = Calendar.current.startOfDay(for: .now)
+        let points = [(start, forecast.startingBalance)] + forecast.daily.enumerated().map { index, value in
+            (Calendar.current.date(byAdding: .day, value: index + 1, to: start) ?? start, value)
+        }
+        Chart {
+            ForEach(points, id: \.0) { point in
+                AreaMark(x: .value("Day", point.0), y: .value("Balance", point.1))
+                    .foregroundStyle(LinearGradient(colors: [Color.wamuRed.opacity(0.25), Color.wamuRed.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                LineMark(x: .value("Day", point.0), y: .value("Balance", point.1))
+                    .foregroundStyle(Color.wamuRed)
+                    .interpolationMethod(.monotone)
+            }
+            RuleMark(y: .value("Zero", 0))
+                .foregroundStyle(Color.wamuMuted.opacity(0.6))
+                .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        }
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day, count: 7)) { _ in
+                AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+            }
+        }
+        .chartYAxis(.hidden)
+        .accessibilityLabel("Projected balance for the next two weeks")
+    }
+}
+
+struct AccountDetailView: View {
+    let accountId: String
+
+    @Environment(AppModel.self) private var model
+    @Environment(Session.self) private var session
+    @Query private var matches: [BankAccount]
+    @Query(sort: \BankAccount.name) private var accounts: [BankAccount]
+    @Query private var txns: [Txn]
+
+    init(accountId: String) {
+        self.accountId = accountId
+        _matches = Query(filter: #Predicate<BankAccount> { $0.id == accountId })
+        _txns = Query(filter: #Predicate<Txn> { $0.accountId == accountId && $0.isRemoved == false }, sort: \Txn.date, order: .reverse)
+    }
+
+    var body: some View {
+        let household = Household(accounts: accounts, session: session)
+        List {
+            if let account = matches.first {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(account.institution ?? "Account")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.wamuMuted)
+                        Text(Money.format(account.signedBalance))
+                            .font(WamuFont.display(36, weight: .bold))
+                            .foregroundStyle(Color.wamuInk)
+                        if let available = account.availableBalance, account.kind != .investment {
+                            Text("\(Money.format(available)) available")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.wamuMuted)
+                        }
+                        Toggle(isOn: Binding(get: { account.isJoint }, set: { value in Task { await model.setJoint(value, account: account) } })) {
+                            Text("Shared joint account").font(.body.weight(.medium))
+                        }
+                        .tint(.wamuRed)
+                        .frame(minHeight: Metrics.minTouch)
+                    }
+                    .padding(.vertical, 6)
+                }
+                if account.kind.isSpendingCash,
+                   let forecast = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold).forecast(accounts: [account.snapshot], transactions: txns.map(\.snapshot)).first {
+                    Section("Next 14 days") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Lowest: \(Money.format(forecast.lowestBalance)) on \(DayFormat.short(forecast.lowestDate))")
+                                .font(.subheadline.weight(.semibold))
+                            ForecastChart(forecast: forecast).frame(height: 110)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
+                Section("Transactions") {
+                    if txns.isEmpty {
+                        Text("No transactions yet.").foregroundStyle(Color.wamuMuted)
+                    }
+                    ForEach(txns.prefix(200)) { txn in
+                        NavigationLink {
+                            ThreadView(transactionId: txn.id)
+                        } label: {
+                            TransactionRow(txn: txn, household: household)
+                        }
+                    }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.wamuCream.ignoresSafeArea())
+        .navigationTitle(matches.first?.name ?? "Account")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

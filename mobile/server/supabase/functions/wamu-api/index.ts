@@ -1,0 +1,391 @@
+// WAMU API: a small server that keeps Plaid credentials off the phone and lets a couple
+// share accounts, transactions and transaction chat threads.
+//
+// Required secrets: PLAID_CLIENT_ID, PLAID_SECRET. Optional: PLAID_ENV (sandbox | production, default sandbox).
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the Supabase runtime.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
+  auth: { persistSession: false },
+});
+
+const PLAID_ENV = Deno.env.get("PLAID_ENV") ?? "sandbox";
+const PLAID_BASE = PLAID_ENV === "production" ? "https://production.plaid.com" : "https://sandbox.plaid.com";
+
+class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+}
+
+async function sha256(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomToken(bytes = 32): string {
+  const buf = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...buf)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function inviteCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const buf = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(buf).map((b) => alphabet[b % alphabet.length]).join("");
+}
+
+async function plaid<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const clientId = Deno.env.get("PLAID_CLIENT_ID");
+  const secret = Deno.env.get("PLAID_SECRET");
+  if (!clientId || !secret) {
+    throw new HttpError(503, "Bank linking is not configured on the server yet (missing Plaid keys).");
+  }
+  const res = await fetch(`${PLAID_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: clientId, secret, ...body }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    console.error("plaid error", path, data);
+    throw new HttpError(502, data.display_message ?? data.error_message ?? "Plaid request failed");
+  }
+  return data as T;
+}
+
+type Member = { id: string; name: string; household_id: string | null };
+
+async function authenticate(req: Request): Promise<Member> {
+  const header = req.headers.get("x-wamu-token") ?? req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (!header) throw new HttpError(401, "Missing token");
+  const { data, error } = await db.from("wamu_members").select("id,name,household_id").eq("token_hash", await sha256(header)).maybeSingle();
+  if (error) throw new HttpError(500, error.message);
+  if (!data) throw new HttpError(401, "Unknown device. Please sign in again.");
+  return data as Member;
+}
+
+function requireHousehold(member: Member): string {
+  if (!member.household_id) throw new HttpError(409, "Create or join a household first.");
+  return member.household_id;
+}
+
+async function householdDTO(householdId: string) {
+  const { data: household } = await db.from("wamu_households").select("id,invite_code").eq("id", householdId).single();
+  const { data: members } = await db.from("wamu_members").select("id,name").eq("household_id", householdId).order("created_at");
+  return { id: household!.id, inviteCode: household!.invite_code, members: members ?? [] };
+}
+
+// ---------- Plaid sync ----------
+
+type PlaidAccount = {
+  account_id: string;
+  name: string;
+  official_name?: string | null;
+  mask?: string | null;
+  type: string;
+  subtype?: string | null;
+  balances: { current: number | null; available: number | null };
+};
+
+type PlaidTxn = {
+  transaction_id: string;
+  account_id: string;
+  amount: number;
+  date: string;
+  name: string;
+  merchant_name?: string | null;
+  pending: boolean;
+  personal_finance_category?: { primary?: string; detailed?: string } | null;
+};
+
+type Item = { id: string; household_id: string; member_id: string; access_token: string; institution: string | null; sync_cursor: string | null };
+
+async function upsertAccounts(item: Item, accounts: PlaidAccount[]) {
+  if (accounts.length === 0) return;
+  const { data: existing } = await db.from("wamu_accounts").select("id,is_joint").in("id", accounts.map((a) => a.account_id));
+  const joint = new Map<string, boolean>((existing ?? []).map((a): [string, boolean] => [a.id, a.is_joint]));
+  const rows = accounts.map((a) => ({
+    id: a.account_id,
+    item_id: item.id,
+    household_id: item.household_id,
+    member_id: item.member_id,
+    name: a.official_name && a.name.length < 4 ? a.official_name : a.name,
+    mask: a.mask ?? null,
+    institution: item.institution,
+    type: a.type,
+    subtype: a.subtype ?? null,
+    current_balance: a.balances.current,
+    available_balance: a.balances.available,
+    is_joint: joint.get(a.account_id) ?? false,
+    updated_at: new Date().toISOString(),
+  }));
+  const { error } = await db.from("wamu_accounts").upsert(rows);
+  if (error) throw new HttpError(500, error.message);
+}
+
+async function syncItem(item: Item) {
+  const accounts = await plaid<{ accounts: PlaidAccount[] }>("/accounts/get", { access_token: item.access_token });
+  await upsertAccounts(item, accounts.accounts);
+  const known = new Set(accounts.accounts.map((a) => a.account_id));
+
+  let cursor = item.sync_cursor ?? undefined;
+  let hasMore = true;
+  let pages = 0;
+  while (hasMore && pages < 20) {
+    pages++;
+    const page = await plaid<{ added: PlaidTxn[]; modified: PlaidTxn[]; removed: { transaction_id: string }[]; next_cursor: string; has_more: boolean }>(
+      "/transactions/sync",
+      { access_token: item.access_token, cursor, count: 500 },
+    );
+    const now = new Date().toISOString();
+    const changed = [...page.added, ...page.modified].filter((t) => known.has(t.account_id));
+    if (changed.length > 0) {
+      const { data: existing } = await db.from("wamu_transactions").select("id,reviewed").in("id", changed.map((t) => t.transaction_id));
+      const reviewed = new Map<string, boolean>((existing ?? []).map((t): [string, boolean] => [t.id, t.reviewed]));
+      const rows = changed.map((t) => ({
+        id: t.transaction_id,
+        account_id: t.account_id,
+        household_id: item.household_id,
+        amount: t.amount,
+        date: t.date,
+        name: t.name,
+        merchant_name: t.merchant_name ?? null,
+        category_primary: t.personal_finance_category?.primary ?? null,
+        category_detailed: t.personal_finance_category?.detailed ?? null,
+        pending: t.pending,
+        reviewed: reviewed.get(t.transaction_id) ?? false,
+        removed: false,
+        updated_at: now,
+      }));
+      const { error } = await db.from("wamu_transactions").upsert(rows);
+      if (error) throw new HttpError(500, error.message);
+    }
+    if (page.removed.length > 0) {
+      await db.from("wamu_transactions").update({ removed: true, updated_at: now }).in("id", page.removed.map((r) => r.transaction_id));
+    }
+    cursor = page.next_cursor;
+    hasMore = page.has_more;
+  }
+  await db.from("wamu_items").update({ sync_cursor: cursor ?? null }).eq("id", item.id);
+}
+
+async function feed(householdId: string, since: string | null) {
+  const { data: accounts } = await db.from("wamu_accounts").select("*").eq("household_id", householdId);
+  let txQuery = db.from("wamu_transactions").select("*").eq("household_id", householdId).order("date", { ascending: false }).limit(2000);
+  let msgQuery = db.from("wamu_messages").select("*").eq("household_id", householdId).order("created_at").limit(2000);
+  if (since) {
+    txQuery = txQuery.gt("updated_at", since);
+    msgQuery = msgQuery.gt("created_at", since);
+  }
+  const [{ data: txns }, { data: messages }] = await Promise.all([txQuery, msgQuery]);
+  return {
+    household: await householdDTO(householdId),
+    accounts: (accounts ?? []).map((a) => ({
+      id: a.id,
+      ownerMemberId: a.member_id,
+      name: a.name,
+      mask: a.mask,
+      institution: a.institution,
+      type: a.type,
+      subtype: a.subtype,
+      currentBalance: a.current_balance === null ? null : Number(a.current_balance),
+      availableBalance: a.available_balance === null ? null : Number(a.available_balance),
+      isJoint: a.is_joint,
+    })),
+    transactions: (txns ?? []).map((t) => ({
+      id: t.id,
+      accountId: t.account_id,
+      amount: Number(t.amount),
+      date: t.date,
+      name: t.name,
+      merchantName: t.merchant_name,
+      categoryPrimary: t.category_primary,
+      categoryDetailed: t.category_detailed,
+      pending: t.pending,
+      reviewed: t.reviewed,
+      removed: t.removed,
+    })),
+    messages: (messages ?? []).map((m) => ({
+      id: m.id,
+      transactionId: m.transaction_id,
+      memberId: m.member_id,
+      body: m.body,
+      createdAt: m.created_at,
+    })),
+    serverTime: new Date().toISOString(),
+  };
+}
+
+// ---------- Router ----------
+
+async function route(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/^.*\/wamu-api/, "") || "/";
+  const method = req.method;
+  const body = method === "POST" ? await req.json().catch(() => ({})) : {};
+
+  if (method === "GET" && path === "/health") {
+    return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV });
+  }
+
+  if (method === "POST" && path === "/register") {
+    const name = String(body.name ?? "").trim().slice(0, 40);
+    if (!name) throw new HttpError(400, "Name is required");
+    const token = randomToken();
+    const { data, error } = await db.from("wamu_members").insert({ name, token_hash: await sha256(token) }).select("id").single();
+    if (error) throw new HttpError(500, error.message);
+    return json({ memberId: data.id, token });
+  }
+
+  const member = await authenticate(req);
+
+  if (method === "GET" && path === "/me") {
+    return json({ memberId: member.id, name: member.name, household: member.household_id ? await householdDTO(member.household_id) : null });
+  }
+
+  if (method === "POST" && path === "/household") {
+    if (member.household_id) return json(await householdDTO(member.household_id));
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const { data, error } = await db.from("wamu_households").insert({ invite_code: inviteCode() }).select("id").single();
+      if (!error && data) {
+        await db.from("wamu_members").update({ household_id: data.id }).eq("id", member.id);
+        return json(await householdDTO(data.id));
+      }
+    }
+    throw new HttpError(500, "Could not create household");
+  }
+
+  if (method === "POST" && path === "/household/join") {
+    const code = String(body.code ?? "").trim().toUpperCase();
+    const { data: household } = await db.from("wamu_households").select("id").eq("invite_code", code).maybeSingle();
+    if (!household) throw new HttpError(404, "That invite code was not found.");
+    const { count } = await db.from("wamu_members").select("id", { count: "exact", head: true }).eq("household_id", household.id);
+    if ((count ?? 0) >= 2 && member.household_id !== household.id) throw new HttpError(409, "This household already has two people.");
+    await db.from("wamu_members").update({ household_id: household.id }).eq("id", member.id);
+    return json(await householdDTO(household.id));
+  }
+
+  const householdId = requireHousehold(member);
+
+  if (method === "POST" && path === "/plaid/link-token") {
+    const redirect = Deno.env.get("PLAID_REDIRECT_URI");
+    const data = await plaid<{ link_token: string }>("/link/token/create", {
+      client_name: "WAMU",
+      user: { client_user_id: member.id },
+      products: ["transactions"],
+      transactions: { days_requested: 180 },
+      country_codes: ["US"],
+      language: "en",
+      ...(redirect ? { redirect_uri: redirect } : {}),
+    });
+    return json({ linkToken: data.link_token });
+  }
+
+  if (method === "POST" && path === "/plaid/exchange") {
+    const publicToken = String(body.publicToken ?? "");
+    if (!publicToken) throw new HttpError(400, "publicToken is required");
+    const exchange = await plaid<{ access_token: string; item_id: string }>("/item/public_token/exchange", { public_token: publicToken });
+    let institution: string | null = null;
+    try {
+      const itemInfo = await plaid<{ item: { institution_id?: string | null } }>("/item/get", { access_token: exchange.access_token });
+      if (itemInfo.item.institution_id) {
+        const inst = await plaid<{ institution: { name: string } }>("/institutions/get_by_id", {
+          institution_id: itemInfo.item.institution_id,
+          country_codes: ["US"],
+        });
+        institution = inst.institution.name;
+      }
+    } catch (e) {
+      console.error("institution lookup failed", e);
+    }
+    const { data: item, error } = await db
+      .from("wamu_items")
+      .upsert({ household_id: householdId, member_id: member.id, plaid_item_id: exchange.item_id, access_token: exchange.access_token, institution }, { onConflict: "plaid_item_id" })
+      .select("id,household_id,member_id,access_token,institution,sync_cursor")
+      .single();
+    if (error) throw new HttpError(500, error.message);
+    try {
+      await syncItem(item as Item);
+    } catch (e) {
+      // New items often need a moment before transactions are ready; the next sync picks them up.
+      console.error("initial sync", e);
+    }
+    return json(await feed(householdId, null));
+  }
+
+  if (method === "POST" && path === "/sync") {
+    const { data: items } = await db.from("wamu_items").select("id,household_id,member_id,access_token,institution,sync_cursor").eq("household_id", householdId);
+    const errors: string[] = [];
+    for (const item of (items ?? []) as Item[]) {
+      try {
+        await syncItem(item);
+      } catch (e) {
+        errors.push(e instanceof Error ? e.message : String(e));
+      }
+    }
+    const result = await feed(householdId, typeof body.since === "string" ? body.since : null);
+    return json({ ...result, errors });
+  }
+
+  if (method === "GET" && path === "/feed") {
+    return json(await feed(householdId, url.searchParams.get("since")));
+  }
+
+  if (method === "POST" && path === "/messages") {
+    const text = String(body.body ?? "").trim();
+    const transactionId = String(body.transactionId ?? "");
+    if (!text || !transactionId) throw new HttpError(400, "transactionId and body are required");
+    const { data, error } = await db
+      .from("wamu_messages")
+      .insert({ household_id: householdId, transaction_id: transactionId, member_id: member.id, body: text.slice(0, 2000) })
+      .select("*")
+      .single();
+    if (error) throw new HttpError(500, error.message);
+    return json({ id: data.id, transactionId: data.transaction_id, memberId: data.member_id, body: data.body, createdAt: data.created_at });
+  }
+
+  if (method === "POST" && path === "/review") {
+    const { error } = await db
+      .from("wamu_transactions")
+      .update({ reviewed: Boolean(body.reviewed), updated_at: new Date().toISOString() })
+      .eq("id", String(body.transactionId ?? ""))
+      .eq("household_id", householdId);
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/accounts/ownership") {
+    const { error } = await db
+      .from("wamu_accounts")
+      .update({ is_joint: Boolean(body.isJoint), updated_at: new Date().toISOString() })
+      .eq("id", String(body.accountId ?? ""))
+      .eq("household_id", householdId);
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/leave") {
+    await db.from("wamu_items").delete().eq("member_id", member.id);
+    await db.from("wamu_members").delete().eq("id", member.id);
+    return json({ ok: true });
+  }
+
+  throw new HttpError(404, "Not found");
+}
+
+Deno.serve(async (req) => {
+  try {
+    return await route(req);
+  } catch (e) {
+    if (e instanceof HttpError) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: "Server error" }, 500);
+  }
+});

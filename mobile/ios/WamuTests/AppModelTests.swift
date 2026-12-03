@@ -1,0 +1,127 @@
+import SwiftData
+import XCTest
+import WamuCore
+@testable import Wamu
+
+@MainActor
+final class AppModelTests: XCTestCase {
+    private func makeModel() -> AppModel {
+        let defaults = UserDefaults(suiteName: "wamu-tests-\(UUID().uuidString)")!
+        let session = Session(defaults: defaults)
+        return AppModel(session: session, inMemory: true)
+    }
+
+    func testSampleHouseholdRaisesSmartAlerts() {
+        let model = makeModel()
+        model.startDemo(name: "Jordan", partnerName: "Sam")
+
+        XCTAssertEqual(model.session.mode, .demo)
+        XCTAssertEqual(model.people().count, 2)
+        XCTAssertEqual(model.accounts().count, 6)
+        XCTAssertGreaterThan(model.transactions().count, 100)
+
+        let kinds = Set(model.activeAlerts().map(\.kind))
+        XCTAssertTrue(kinds.contains(.overdraftRisk), "rent should push joint checking below zero")
+        XCTAssertTrue(kinds.contains(.duplicateCharge))
+        XCTAssertTrue(kinds.contains(.priceIncrease))
+        XCTAssertTrue(kinds.contains(.newSubscription))
+        XCTAssertEqual(model.activeAlerts().first?.kind, .overdraftRisk)
+    }
+
+    func testDemoMessagesAndReviewStayLocal() async {
+        let model = makeModel()
+        model.startDemo(name: "Jordan", partnerName: "Sam")
+        guard let txn = model.transactions().first else { return XCTFail("no transactions") }
+        let before = txn.messageCount
+
+        await model.send(message: "Is this ours?", on: txn)
+        XCTAssertEqual(txn.messageCount, before + 1)
+        XCTAssertEqual(model.messages(for: txn.id).last?.body, "Is this ours?")
+        XCTAssertEqual(model.messages(for: txn.id).last?.isPendingUpload, false)
+
+        await model.setReviewed(true, txn: txn)
+        XCTAssertTrue(txn.reviewed)
+    }
+
+    func testMergeFeedBuildsHouseholdAndCountsUnread() {
+        let model = makeModel()
+        model.session.myId = "me"
+        let feed = FeedDTO(
+            household: HouseholdDTO(id: "h1", inviteCode: "ABC234", members: [MemberDTO(id: "me", name: "Jordan"), MemberDTO(id: "p", name: "Sam")]),
+            accounts: [
+                AccountDTO(id: "a1", ownerMemberId: "me", name: "Everyday Checking", mask: "1234", institution: "Chase", type: "depository", subtype: "checking", currentBalance: 500, availableBalance: 450, isJoint: false),
+                AccountDTO(id: "a2", ownerMemberId: "p", name: "Sapphire", mask: "9999", institution: "Chase", type: "credit", subtype: "credit card", currentBalance: 300, availableBalance: nil, isJoint: true),
+            ],
+            transactions: [
+                TransactionDTO(id: "t1", accountId: "a1", amount: 12.5, date: "2026-03-01", name: "STARBUCKS 123", merchantName: nil, categoryPrimary: "FOOD_AND_DRINK", categoryDetailed: "FOOD_AND_DRINK_COFFEE", pending: false, reviewed: false, removed: false),
+                TransactionDTO(id: "t2", accountId: "a2", amount: 80, date: "2026-03-02", name: "WHOLEFDS", merchantName: "Whole Foods", categoryPrimary: "FOOD_AND_DRINK", categoryDetailed: "FOOD_AND_DRINK_GROCERIES", pending: true, reviewed: true, removed: false),
+            ],
+            messages: [
+                MessageDTO(id: "m1", transactionId: "t1", memberId: "p", body: "Coffee again?", createdAt: "2026-03-01T10:00:00.123456+00:00"),
+                MessageDTO(id: "m2", transactionId: "t1", memberId: "me", body: "Guilty", createdAt: "2026-03-01T10:01:00+00:00"),
+            ],
+            serverTime: "2026-03-02T12:00:00Z"
+        )
+
+        model.merge(feed: feed, notify: false)
+
+        XCTAssertEqual(model.session.partnerName, "Sam")
+        XCTAssertEqual(model.session.inviteCode, "ABC234")
+        XCTAssertEqual(model.session.syncCursor, "2026-03-02T12:00:00Z")
+        XCTAssertEqual(model.accounts().count, 2)
+        let checking = model.account(id: "a1")
+        XCTAssertEqual(checking?.kind, .checking)
+        XCTAssertEqual(checking.map { model.ownership(of: $0) }, .mine)
+        XCTAssertEqual(model.account(id: "a2").map { model.ownership(of: $0) }, .joint)
+        XCTAssertEqual(model.account(id: "a2")?.signedBalance, -300)
+
+        let coffee = model.transaction(id: "t1")
+        XCTAssertEqual(coffee?.merchant, "Starbucks")
+        XCTAssertEqual(coffee?.category, "Dining")
+        XCTAssertEqual(coffee?.messageCount, 2)
+        XCTAssertEqual(coffee?.unreadCount, 1, "only the partner's message is unread")
+        XCTAssertEqual(model.transaction(id: "t2")?.category, "Groceries")
+        XCTAssertEqual(model.transaction(id: "t2")?.reviewed, true)
+
+        // Merging the same feed again must not duplicate messages.
+        model.merge(feed: feed, notify: false)
+        XCTAssertEqual(model.messages(for: "t1").count, 2)
+        XCTAssertEqual(model.transaction(id: "t1")?.messageCount, 2)
+
+        // A removal from the bank hides the transaction.
+        var removal = feed
+        removal.transactions = [TransactionDTO(id: "t1", accountId: "a1", amount: 12.5, date: "2026-03-01", name: "STARBUCKS 123", merchantName: nil, categoryPrimary: nil, categoryDetailed: nil, pending: false, reviewed: false, removed: true)]
+        removal.messages = []
+        model.merge(feed: removal, notify: false)
+        XCTAssertFalse(model.transactions().contains { $0.id == "t1" })
+    }
+
+    func testBillScheduleMarksPaidAndUpcoming() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        func day(_ d: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 3, day: d, hour: 12))! }
+        let sub = DetectedSubscription(merchantKey: "netflix", merchant: "Netflix", category: "Subscriptions", amount: 15.49, previousAmount: 15.49,
+                                       cadence: .monthly, lastCharged: day(5), nextExpected: calendar.date(byAdding: .month, value: 1, to: day(5))!,
+                                       occurrences: 3, accountId: "a")
+        let weekly = DetectedSubscription(merchantKey: "box", merchant: "Farm Box", category: "Groceries", amount: 20, previousAmount: 20,
+                                          cadence: .weekly, lastCharged: day(16), nextExpected: day(23), occurrences: 4, accountId: "a")
+        let month = calendar.dateInterval(of: .month, for: day(10))!
+        let items = BillSchedule.occurrences(of: [sub, weekly], in: month, today: day(20), calendar: calendar)
+        let netflix = items.filter { $0.subscription.merchant == "Netflix" }
+        XCTAssertEqual(netflix.count, 1)
+        XCTAssertEqual(netflix.first?.isPaid, true)
+        let box = items.filter { $0.subscription.merchant == "Farm Box" }
+        XCTAssertEqual(box.map { calendar.component(.day, from: $0.date) }, [2, 9, 16, 23, 30])
+        XCTAssertEqual(box.filter(\.isPaid).count, 3)
+    }
+
+    func testSignOutClearsEverything() async {
+        let model = makeModel()
+        model.startDemo(name: "Jordan", partnerName: "Sam")
+        await model.signOut()
+        XCTAssertEqual(model.session.mode, .onboarding)
+        XCTAssertTrue(model.transactions().isEmpty)
+        XCTAssertTrue(model.accounts().isEmpty)
+        XCTAssertTrue(model.people().isEmpty)
+    }
+}

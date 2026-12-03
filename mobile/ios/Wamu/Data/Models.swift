@@ -1,0 +1,167 @@
+import Foundation
+import SwiftData
+import WamuCore
+
+@Model
+final class Person {
+    @Attribute(.unique) var id: String
+    var name: String
+    var isMe: Bool
+
+    init(id: String, name: String, isMe: Bool) {
+        self.id = id
+        self.name = name
+        self.isMe = isMe
+    }
+}
+
+@Model
+final class BankAccount {
+    @Attribute(.unique) var id: String
+    var ownerId: String
+    var name: String
+    var mask: String?
+    var institution: String?
+    var kindRaw: String
+    var subtype: String?
+    var currentBalance: Double
+    var availableBalance: Double?
+    var isJoint: Bool
+    var updatedAt: Date
+
+    init(id: String, ownerId: String, name: String, mask: String?, institution: String?, kind: AccountKind, subtype: String?, currentBalance: Double, availableBalance: Double?, isJoint: Bool, updatedAt: Date = .now) {
+        self.id = id
+        self.ownerId = ownerId
+        self.name = name
+        self.mask = mask
+        self.institution = institution
+        self.kindRaw = kind.rawValue
+        self.subtype = subtype
+        self.currentBalance = currentBalance
+        self.availableBalance = availableBalance
+        self.isJoint = isJoint
+        self.updatedAt = updatedAt
+    }
+
+    var kind: AccountKind { AccountKind(rawValue: kindRaw) ?? .other }
+
+    /// Credit and loan balances are debts, so they count against net worth.
+    var signedBalance: Double {
+        switch kind {
+        case .credit, .loan: return -currentBalance
+        default: return currentBalance
+        }
+    }
+
+    func ownership(myId: String) -> Ownership {
+        if isJoint { return .joint }
+        return ownerId == myId ? .mine : .partner
+    }
+
+    var snapshot: AccountSnapshot {
+        AccountSnapshot(id: id, name: name, kind: kind, currentBalance: currentBalance, availableBalance: availableBalance, ownership: isJoint ? .joint : .mine)
+    }
+}
+
+@Model
+final class Txn {
+    @Attribute(.unique) var id: String
+    var accountId: String
+    var amount: Double
+    var date: Date
+    var rawName: String
+    var merchant: String
+    var category: String
+    var pending: Bool
+    var reviewed: Bool
+    var isRemoved: Bool
+    var messageCount: Int
+    var unreadCount: Int
+    var lastMessageAt: Date?
+
+    init(id: String, accountId: String, amount: Double, date: Date, rawName: String, merchant: String, category: String, pending: Bool, reviewed: Bool = false) {
+        self.id = id
+        self.accountId = accountId
+        self.amount = amount
+        self.date = date
+        self.rawName = rawName
+        self.merchant = merchant
+        self.category = category
+        self.pending = pending
+        self.reviewed = reviewed
+        self.isRemoved = false
+        self.messageCount = 0
+        self.unreadCount = 0
+        self.lastMessageAt = nil
+    }
+
+    var snapshot: TransactionSnapshot {
+        TransactionSnapshot(id: id, accountId: accountId, amount: amount, date: date, merchant: merchant, category: category, pending: pending)
+    }
+}
+
+@Model
+final class ThreadMessage {
+    @Attribute(.unique) var id: String
+    var transactionId: String
+    var authorId: String
+    var body: String
+    var createdAt: Date
+    /// True while a message written offline waits to be sent to the server.
+    var isPendingUpload: Bool
+
+    init(id: String, transactionId: String, authorId: String, body: String, createdAt: Date, isPendingUpload: Bool = false) {
+        self.id = id
+        self.transactionId = transactionId
+        self.authorId = authorId
+        self.body = body
+        self.createdAt = createdAt
+        self.isPendingUpload = isPendingUpload
+    }
+}
+
+@Model
+final class StoredAlert {
+    @Attribute(.unique) var id: String
+    var kindRaw: String
+    var title: String
+    var body: String
+    var transactionId: String?
+    var accountId: String?
+    var urgent: Bool
+    var createdAt: Date
+    var isRead: Bool
+    var isDismissed: Bool
+
+    init(alert: SmartAlert, createdAt: Date = .now) {
+        self.id = alert.id
+        self.kindRaw = alert.kind.rawValue
+        self.title = alert.title
+        self.body = alert.body
+        self.transactionId = alert.transactionId
+        self.accountId = alert.accountId
+        self.urgent = alert.urgent
+        self.createdAt = createdAt
+        self.isRead = false
+        self.isDismissed = false
+    }
+
+    var kind: SmartAlertKind { SmartAlertKind(rawValue: kindRaw) ?? .unusualCharge }
+
+    var symbol: String {
+        switch kind {
+        case .overdraftRisk: return "exclamationmark.triangle.fill"
+        case .lowBalance: return "gauge.with.dots.needle.33percent"
+        case .duplicateCharge: return "doc.on.doc.fill"
+        case .unusualCharge: return "questionmark.circle.fill"
+        case .newSubscription: return "sparkles"
+        case .priceIncrease: return "arrow.up.right.circle.fill"
+        case .upcomingBill: return "calendar.badge.clock"
+        case .largeDeposit: return "arrow.down.circle.fill"
+        }
+    }
+}
+
+enum WamuSchema {
+    static let models: [any PersistentModel.Type] = [Person.self, BankAccount.self, Txn.self, ThreadMessage.self, StoredAlert.self]
+}
