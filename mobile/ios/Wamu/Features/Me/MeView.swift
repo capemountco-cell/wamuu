@@ -34,7 +34,7 @@ struct MeView: View {
                                  "In \(Date.now.formatted(.dateTime.month(.wide))) so far")
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, -52)
+                    .padding(.top, 0)
                     sections(summary: summary, household: household, mine: mine)
                 }
             }
@@ -106,19 +106,24 @@ struct MeView: View {
             }
             .padding(.top, 26)
             Text(money(summary.total))
-                .font(.system(size: 50, weight: .bold).monospacedDigit())
-                .tracking(-1)
+                .font(.system(size: 52, weight: .semibold).monospacedDigit())
+                .tracking(-1.6)
                 .foregroundStyle(Color.wamuInk)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .contentTransition(.numericText())
                 .padding(.top, 4)
-            Text(summary.pending >= 0.005
-                 ? "Available balance · \(money(summary.pending)) pending"
-                 : "\(accountCount) \(accountCount == 1 ? "account" : "accounts") · only you can see this")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.wamuSilverText)
-                .padding(.top, 6)
+            Group {
+                if summary.pending >= 0.005 {
+                    Text("available").foregroundStyle(WamuGradient.words)
+                        + Text(" · \(money(summary.pending)) pending").foregroundStyle(Color.wamuSilverText)
+                } else {
+                    Text("available").foregroundStyle(WamuGradient.words)
+                        + Text(" · \(accountCount) \(accountCount == 1 ? "account" : "accounts"), only you can see this").foregroundStyle(Color.wamuSilverText)
+                }
+            }
+            .font(.system(size: 17, weight: .medium))
+            .padding(.top, 8)
             HStack(spacing: 12) {
                 Button { showAllAccounts = true } label: {
                     Label("Accounts", systemImage: "building.columns")
@@ -140,9 +145,9 @@ struct MeView: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
-        .padding(.bottom, 80)
+        .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SilverGradient().padding(.top, -500))
+        .background(Color.wamuCream.padding(.top, -500))
     }
 
     private func statCard(_ title: String, _ value: String, _ caption: String) -> some View {
@@ -158,6 +163,7 @@ struct MeView: View {
         .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
         .padding(16)
         .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
         .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
     }
 
@@ -254,6 +260,7 @@ struct MeView: View {
             }
             .padding(.horizontal, 18)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
             Button { showAllAccounts = true } label: {
                 Text("See all household accounts")
                     .font(.subheadline.weight(.semibold))
@@ -514,8 +521,9 @@ struct AlertsSheet: View {
                         }
                     }
                     Text(alerts.isEmpty ? "All clear" : "\(alerts.count) alert\(alerts.count == 1 ? "" : "s")")
-                        .font(.system(size: 40, weight: .bold))
+                        .font(.system(size: 36, weight: .medium))
                         .tracking(-0.8)
+                        .gradientText()
                     Text("Overdraft risks, odd charges and bills coming up. Swipe left to dismiss.")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.wamuSilverText)
@@ -551,6 +559,7 @@ struct AlertsSheet: View {
                     }
                 }
             }
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color.wamuCream)
             .navigationTitle("Alerts")
@@ -567,13 +576,12 @@ struct ConnectBankCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "building.columns.circle.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(Color.wamuRed)
-            Text("Connect your bank")
-                .font(WamuFont.display(24, weight: .bold))
-                .foregroundStyle(Color.wamuInk)
-            Text("WAMU uses Plaid to securely read balances and transactions. Your bank login goes straight to Plaid and never touches this phone or our server.")
+            GlowBadge()
+            (Text("WAMU uses Plaid to\n").foregroundStyle(Color.wamuInk)
+                + Text("connect your bank").foregroundStyle(WamuGradient.words))
+                .font(.system(size: 28, weight: .medium))
+                .tracking(-0.6)
+            Text("Plaid securely reads balances and transactions. Your bank login goes straight to Plaid and never touches this phone or our server.")
                 .font(.subheadline)
                 .foregroundStyle(Color.wamuMuted)
             Button {
