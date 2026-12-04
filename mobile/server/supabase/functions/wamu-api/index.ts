@@ -80,8 +80,46 @@ function requireHousehold(member: Member): string {
 
 async function householdDTO(householdId: string) {
   const { data: household } = await db.from("wamu_households").select("id,invite_code").eq("id", householdId).single();
-  const { data: members } = await db.from("wamu_members").select("id,name,color,avatar").eq("household_id", householdId).order("created_at");
-  return { id: household!.id, inviteCode: household!.invite_code, members: members ?? [] };
+  const { data: members } = await db.from("wamu_members").select("id,name,color,avatar,sharing_enabled").eq("household_id", householdId).order("created_at");
+  return {
+    id: household!.id,
+    inviteCode: household!.invite_code,
+    members: (members ?? []).map((m) => ({ id: m.id, name: m.name, color: m.color, avatar: m.avatar, sharingEnabled: m.sharing_enabled })),
+  };
+}
+
+// ---------- Privacy ----------
+
+type AccountRow = { id: string; member_id: string; is_joint: boolean } & Record<string, unknown>;
+
+/// Accounts this person may see, and whether each one is shared. Your own accounts are always
+/// yours to see. Your partner's account reaches you only when they shared it and both of you
+/// turned on the joint view, so private accounts and their transactions never leave the server.
+async function visibleAccounts(member: Member, householdId: string): Promise<{ rows: AccountRow[]; shared: Set<string> }> {
+  const [{ data: accounts }, { data: members }] = await Promise.all([
+    db.from("wamu_accounts").select("*").eq("household_id", householdId),
+    db.from("wamu_members").select("id,sharing_enabled").eq("household_id", householdId),
+  ]);
+  const sharing = new Map<string, boolean>((members ?? []).map((m): [string, boolean] => [m.id, m.sharing_enabled]));
+  const bothShare = (members ?? []).length === 2 && (members ?? []).every((m) => m.sharing_enabled);
+  const rows: AccountRow[] = [];
+  const shared = new Set<string>();
+  for (const a of (accounts ?? []) as AccountRow[]) {
+    const isShared = a.is_joint && bothShare && (sharing.get(a.member_id) ?? false);
+    if (a.member_id === member.id || isShared) rows.push(a);
+    if (isShared) shared.add(a.id);
+  }
+  return { rows, shared };
+}
+
+async function visibleAccountIds(member: Member, householdId: string): Promise<string[]> {
+  return (await visibleAccounts(member, householdId)).rows.map((a) => a.id);
+}
+
+/// Throws unless the transaction belongs to an account this person can see.
+async function requireVisibleTransaction(member: Member, householdId: string, transactionId: string) {
+  const { data } = await db.from("wamu_transactions").select("account_id").eq("id", transactionId).eq("household_id", householdId).maybeSingle();
+  if (!data || !(await visibleAccountIds(member, householdId)).includes(data.account_id)) throw new HttpError(404, "Transaction not found");
 }
 
 // ---------- Plaid sync ----------
@@ -183,18 +221,28 @@ async function syncItem(item: Item) {
   await db.from("wamu_items").update({ sync_cursor: cursor ?? null }).eq("id", item.id);
 }
 
-async function feed(householdId: string, since: string | null) {
-  const { data: accounts } = await db.from("wamu_accounts").select("*").eq("household_id", householdId);
-  let txQuery = db.from("wamu_transactions").select("*").eq("household_id", householdId).order("date", { ascending: false }).limit(2000);
+async function feed(member: Member, householdId: string, since: string | null) {
+  const { rows: accounts, shared } = await visibleAccounts(member, householdId);
+  const accountIds = accounts.map((a) => a.id);
+  let txQuery = db.from("wamu_transactions").select("*").eq("household_id", householdId).in("account_id", accountIds).order("date", { ascending: false }).limit(2000);
   let msgQuery = db.from("wamu_messages").select("*").eq("household_id", householdId).order("created_at").limit(2000);
   if (since) {
     txQuery = txQuery.gt("updated_at", since);
     msgQuery = msgQuery.gt("created_at", since);
   }
-  const [{ data: txns }, { data: messages }] = await Promise.all([txQuery, msgQuery]);
+  const [{ data: txns }, { data: allMessages }] = await Promise.all(
+    accountIds.length > 0 ? [txQuery, msgQuery] : [Promise.resolve({ data: [] }), msgQuery],
+  );
+  // Keep only messages about transactions this person can see.
+  const threadIds = [...new Set((allMessages ?? []).map((m) => m.transaction_id))];
+  const { data: threadTxns } = threadIds.length > 0 && accountIds.length > 0
+    ? await db.from("wamu_transactions").select("id").in("id", threadIds).in("account_id", accountIds)
+    : { data: [] };
+  const visibleThreads = new Set((threadTxns ?? []).map((t) => t.id));
+  const messages = (allMessages ?? []).filter((m) => visibleThreads.has(m.transaction_id));
   return {
     household: await householdDTO(householdId),
-    accounts: (accounts ?? []).map((a) => ({
+    accounts: accounts.map((a) => ({
       id: a.id,
       ownerMemberId: a.member_id,
       name: a.name,
@@ -204,7 +252,8 @@ async function feed(householdId: string, since: string | null) {
       subtype: a.subtype,
       currentBalance: a.current_balance === null ? null : Number(a.current_balance),
       availableBalance: a.available_balance === null ? null : Number(a.available_balance),
-      isJoint: a.is_joint,
+      isJoint: shared.has(a.id),
+      shareRequested: a.is_joint,
     })),
     transactions: (txns ?? []).map((t) => ({
       id: t.id,
@@ -221,7 +270,7 @@ async function feed(householdId: string, since: string | null) {
       splitPercent: t.split_percent,
       settled: t.settled,
     })),
-    messages: (messages ?? []).map((m) => ({
+    messages: messages.map((m) => ({
       id: m.id,
       transactionId: m.transaction_id,
       memberId: m.member_id,
@@ -346,7 +395,7 @@ async function route(req: Request): Promise<Response> {
       // New items often need a moment before transactions are ready; the next sync picks them up.
       console.error("initial sync", e);
     }
-    return json(await feed(householdId, null));
+    return json(await feed(member, householdId, null));
   }
 
   if (method === "POST" && path === "/sync") {
@@ -359,18 +408,19 @@ async function route(req: Request): Promise<Response> {
         errors.push(e instanceof Error ? e.message : String(e));
       }
     }
-    const result = await feed(householdId, typeof body.since === "string" ? body.since : null);
+    const result = await feed(member, householdId, typeof body.since === "string" ? body.since : null);
     return json({ ...result, errors });
   }
 
   if (method === "GET" && path === "/feed") {
-    return json(await feed(householdId, url.searchParams.get("since")));
+    return json(await feed(member, householdId, url.searchParams.get("since")));
   }
 
   if (method === "POST" && path === "/messages") {
     const text = String(body.body ?? "").trim();
     const transactionId = String(body.transactionId ?? "");
     if (!text || !transactionId) throw new HttpError(400, "transactionId and body are required");
+    await requireVisibleTransaction(member, householdId, transactionId);
     const { data, error } = await db
       .from("wamu_messages")
       .insert({ household_id: householdId, transaction_id: transactionId, member_id: member.id, body: text.slice(0, 2000) })
@@ -381,6 +431,7 @@ async function route(req: Request): Promise<Response> {
   }
 
   if (method === "POST" && path === "/review") {
+    await requireVisibleTransaction(member, householdId, String(body.transactionId ?? ""));
     const { error } = await db
       .from("wamu_transactions")
       .update({ reviewed: Boolean(body.reviewed), updated_at: new Date().toISOString() })
@@ -393,6 +444,7 @@ async function route(req: Request): Promise<Response> {
   if (method === "POST" && path === "/split") {
     const percent = body.percent === null || body.percent === undefined ? null : Math.round(Number(body.percent));
     if (percent !== null && (!Number.isFinite(percent) || percent < 1 || percent > 100)) throw new HttpError(400, "Split must be 1 to 100 percent");
+    await requireVisibleTransaction(member, householdId, String(body.transactionId ?? ""));
     const { error } = await db
       .from("wamu_transactions")
       .update({ split_percent: percent, settled: false, updated_at: new Date().toISOString() })
@@ -407,6 +459,7 @@ async function route(req: Request): Promise<Response> {
       .from("wamu_transactions")
       .update({ settled: true, updated_at: new Date().toISOString() })
       .eq("household_id", householdId)
+      .in("account_id", await visibleAccountIds(member, householdId))
       .not("split_percent", "is", null)
       .eq("settled", false);
     if (error) throw new HttpError(500, error.message);
@@ -418,9 +471,16 @@ async function route(req: Request): Promise<Response> {
       .from("wamu_accounts")
       .update({ is_joint: Boolean(body.isJoint), updated_at: new Date().toISOString() })
       .eq("id", String(body.accountId ?? ""))
-      .eq("household_id", householdId);
+      .eq("household_id", householdId)
+      .eq("member_id", member.id);
     if (error) throw new HttpError(500, error.message);
     return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/sharing") {
+    const { error } = await db.from("wamu_members").update({ sharing_enabled: Boolean(body.enabled) }).eq("id", member.id);
+    if (error) throw new HttpError(500, error.message);
+    return json(await householdDTO(householdId));
   }
 
   if (method === "POST" && path === "/insights/forecast") {

@@ -30,7 +30,7 @@ struct MeView: View {
                     if session.mode == .live && accounts.isEmpty {
                         ConnectBankCard()
                     }
-                    if session.mode == .live, session.partnerName == nil, let code = session.inviteCode {
+                    if session.jointEnabled, session.mode == .live, session.partnerName == nil, let code = session.inviteCode {
                         InvitePartnerCard(code: code)
                     }
                     moneyCard(summary: summary, household: household, accountCount: mine.count)
@@ -41,7 +41,9 @@ struct MeView: View {
                         alertsSection
                     }
                     accountsSection(mine)
-                    togetherCard(household: household)
+                    if session.jointEnabled {
+                        togetherCard(household: household)
+                    }
                 }
                 .padding(.horizontal, Metrics.pagePadding)
                 .padding(.top, 8)
@@ -404,40 +406,40 @@ struct AlertCard: View {
                 HStack(alignment: .top) {
                     Image(systemName: alert.symbol)
                         .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(alert.urgent ? .white : alert.tint)
+                        .foregroundStyle(alert.tint)
                         .frame(width: 36, height: 36)
-                        .background(alert.urgent ? Color.white.opacity(0.2) : alert.tintSoft, in: Circle())
+                        .background(alert.urgent ? Color.wamuCard : alert.tintSoft, in: Circle())
                     Spacer()
                     Button(action: onDismiss) {
                         Image(systemName: "xmark")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(alert.urgent ? .white.opacity(0.8) : Color.wamuMuted)
+                            .foregroundStyle(Color.wamuMuted)
                             .frame(width: Metrics.minTouch, height: Metrics.minTouch, alignment: .topTrailing)
                     }
                     .accessibilityLabel("Dismiss alert")
                 }
                 Text(alert.title)
                     .font(.headline)
-                    .foregroundStyle(alert.urgent ? .white : Color.wamuInk)
+                    .foregroundStyle(Color.wamuInk)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Text(alert.body)
                     .font(.subheadline)
-                    .foregroundStyle(alert.urgent ? .white.opacity(0.9) : Color.wamuMuted)
+                    .foregroundStyle(Color.wamuMuted)
                     .lineLimit(4)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if alert.isAIWritten {
                     Label("Explained by AI from your forecast", systemImage: "sparkles")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(alert.urgent ? .white.opacity(0.8) : Color.wamuMuted)
+                        .foregroundStyle(Color.wamuMuted)
                 }
             }
             .padding(16)
             .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
-            .background(alert.urgent ? AnyShapeStyle(LinearGradient(colors: [Color.wamuRed, Color.wamuRedDeep], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(Color.wamuCard),
-                        in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .shadow(color: Color.wamuInk.opacity(0.06), radius: 10, x: 0, y: 4)
+            .background(alert.urgent ? Color.wamuRedSoft : Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .stroke(alert.urgent ? Color.wamuRed.opacity(0.25) : Color.wamuLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }

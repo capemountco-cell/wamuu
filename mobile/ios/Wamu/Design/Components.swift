@@ -69,10 +69,12 @@ struct CategoryIcon: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             Image(systemName: Categories.symbol(for: category))
-                .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundStyle(.white)
+                .symbolVariant(.none)
+                .font(.system(size: size * 0.4, weight: .regular))
+                .foregroundStyle(CategoryPalette.color(for: category))
                 .frame(width: size, height: size)
-                .background(CategoryPalette.color(for: category).gradient, in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+                .background(CategoryPalette.color(for: category).opacity(0.08), in: Circle())
+                .overlay(Circle().stroke(CategoryPalette.color(for: category).opacity(0.18), lineWidth: 1))
             if let ownerColor {
                 Circle()
                     .fill(ownerColor)
@@ -113,8 +115,8 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title.uppercased())
-                .font(.caption.weight(.semibold))
-                .tracking(0.6)
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(1.5)
                 .foregroundStyle(Color.wamuMuted)
             Spacer()
             if let trailing {
@@ -137,11 +139,11 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.subheadline)
                 .foregroundStyle(isSelected ? Color.white : Color.wamuInk)
                 .padding(.horizontal, 16)
                 .frame(minHeight: Metrics.minTouch)
-                .background(isSelected ? Color.wamuRed : Color.wamuCard, in: Capsule())
+                .background(isSelected ? Color.wamuInk : Color.wamuCard, in: Capsule())
                 .overlay(Capsule().stroke(isSelected ? Color.clear : Color.wamuLine, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -155,27 +157,29 @@ struct WamuSegmented<Value: Hashable>: View {
     @Binding var selection: Value
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
+                let isOn = selection == option.0
                 Button {
                     withAnimation(.snappy) { selection = option.0 }
                 } label: {
                     Text(option.1)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(isOn ? .medium : .regular))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundStyle(selection == option.0 ? Color.white : Color.wamuRed)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(selection == option.0 ? Color.wamuRed : Color.clear)
+                        .foregroundStyle(isOn ? Color.wamuInk : Color.wamuMuted)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(isOn ? Color.wamuCard : Color.clear, in: Capsule())
+                        .overlay(Capsule().stroke(isOn ? Color.wamuLine : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == option.0 ? .isSelected : [])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
+        .padding(4)
         .frame(minHeight: Metrics.minTouch)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Color.wamuRed, lineWidth: 1.5))
+        .background(Color.wamuSection, in: Capsule())
     }
 }
 
@@ -198,8 +202,8 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(Color.wamuRed)
+                .font(.system(size: 36, weight: .light))
+                .foregroundStyle(Color.wamuInk)
             Text(title)
                 .font(WamuFont.display(22))
                 .foregroundStyle(Color.wamuInk)

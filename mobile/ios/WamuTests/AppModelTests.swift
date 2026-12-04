@@ -13,6 +13,7 @@ final class AppModelTests: XCTestCase {
 
     func testSampleHouseholdRaisesSmartAlerts() {
         let model = makeModel()
+        model.session.jointEnabled = true
         model.startDemo(name: "Jordan", partnerName: "Sam")
 
         XCTAssertEqual(model.session.mode, .demo)
@@ -116,6 +117,40 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(box.filter(\.isPaid).count, 3)
     }
 
+    func testDemoStartsPrivateUntilJointViewIsOn() async {
+        let model = makeModel()
+        model.startDemo(name: "Jordan", partnerName: "Sam")
+        XCTAssertFalse(model.session.jointEnabled, "joint view is off by default")
+        XCTAssertFalse(model.accounts().isEmpty)
+        XCTAssertTrue(model.accounts().allSatisfy { $0.ownerId == model.session.myId }, "only your own accounts")
+        XCTAssertTrue(model.accounts().allSatisfy { !$0.isJoint }, "nothing is shared")
+        let mine = Set(model.accounts().map(\.id))
+        XCTAssertTrue(model.transactions().allSatisfy { mine.contains($0.accountId) })
+
+        await model.setJointView(true)
+        XCTAssertEqual(model.accounts().count, 6)
+        XCTAssertTrue(model.accounts().contains { $0.isJoint })
+    }
+
+    func testAccountMadePrivateLeavesThePartnersPhone() {
+        let model = makeModel()
+        model.session.myId = "me"
+        func feed(_ accounts: [AccountDTO], _ txns: [TransactionDTO]) -> FeedDTO {
+            FeedDTO(household: nil, accounts: accounts, transactions: txns, messages: [], serverTime: "2026-03-10T10:00:00Z")
+        }
+        let mine = AccountDTO(id: "a1", ownerMemberId: "me", name: "Checking", type: "depository", subtype: "checking", currentBalance: 500, isJoint: false)
+        let theirs = AccountDTO(id: "a2", ownerMemberId: "p", name: "Their card", type: "credit", subtype: "credit card", currentBalance: 300, isJoint: true)
+        let txn = TransactionDTO(id: "t2", accountId: "a2", amount: 12, date: "2026-03-09", name: "Cafe", merchantName: "Cafe", categoryPrimary: "FOOD_AND_DRINK", categoryDetailed: nil, pending: false, reviewed: false, removed: false)
+        XCTAssertFalse(model.merge(feed: feed([mine, theirs], [txn]), notify: false), "first sync has no cursor yet")
+        XCTAssertEqual(model.accounts().count, 2)
+
+        model.merge(feed: feed([mine], []), notify: false)
+        XCTAssertEqual(model.accounts().map(\.id), ["a1"])
+        XCTAssertNil(model.transaction(id: "t2"), "the partner's transactions go with the account")
+
+        XCTAssertTrue(model.merge(feed: feed([mine, theirs], []), notify: false), "a newly shared account asks for its full history")
+    }
+
     func testSignOutClearsEverything() async {
         let model = makeModel()
         model.startDemo(name: "Jordan", partnerName: "Sam")
@@ -128,6 +163,7 @@ final class AppModelTests: XCTestCase {
 
     func testDemoTogetherLedgerSplitsAndSettles() async {
         let model = makeModel()
+        model.session.jointEnabled = true
         model.startDemo(name: "Jordan", partnerName: "Sam")
         let ledger = model.ledger()
         XCTAssertFalse(ledger.unsettled.isEmpty, "the sample household should have shared costs to settle")

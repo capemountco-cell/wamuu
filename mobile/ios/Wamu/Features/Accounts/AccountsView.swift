@@ -4,10 +4,10 @@ import SwiftUI
 import WamuCore
 
 enum AccountScope: Hashable {
-    case all
+    /// Your own accounts. Your partner never sees these unless you share one.
     case mine
-    case partner
-    case joint
+    /// Accounts the two of you share. Only shown once the joint view is on.
+    case shared
 }
 
 struct AccountsView: View {
@@ -15,45 +15,53 @@ struct AccountsView: View {
     @Environment(Session.self) private var session
     @Query(sort: \BankAccount.name) private var accounts: [BankAccount]
     @Query(filter: #Predicate<Txn> { $0.isRemoved == false }, sort: \Txn.date, order: .reverse) private var txns: [Txn]
-    @State private var scope: AccountScope = .all
+    @State private var scope: AccountScope = .mine
 
     var body: some View {
         let household = Household(accounts: accounts, session: session)
-        let visible = accounts.filter { matches($0) }
+        let showShared = session.jointEnabled && scope == .shared
+        let visible = accounts.filter { showShared ? $0.isJoint : $0.ownerId == session.myId }
         let forecasts = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold)
             .forecast(accounts: visible.map { $0.snapshot(myId: session.myId) }, transactions: txns.map(\.snapshot))
             .filter { $0.risk != .none }
 
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    VStack(spacing: 14) {
-                        WamuSegmented(options: [(AccountScope.all, "All"), (.mine, household.myName), (.partner, household.partnerName), (.joint, "Joint")], selection: $scope)
-                        HStack {
-                            AvatarView(name: session.myName, color: household.colors.mine, size: 52)
-                            Spacer()
-                            VStack(spacing: 2) {
-                                Text(Money.format(visible.reduce(0) { $0 + $1.signedBalance }))
-                                    .font(WamuFont.display(28, weight: .bold))
-                                    .foregroundStyle(Color.wamuInk)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.6)
-                                Text("Net worth · \(visible.count) account\(visible.count == 1 ? "" : "s")")
-                                    .font(.footnote)
-                                    .foregroundStyle(Color.wamuMuted)
-                            }
-                            Spacer()
-                            AvatarView(name: household.partnerName, color: household.colors.partner, size: 52)
-                        }
+                VStack(spacing: 14) {
+                    if session.jointEnabled {
+                        WamuSegmented(options: [(AccountScope.mine, "Private"), (.shared, "Shared with \(household.partnerName)")], selection: $scope)
                     }
-                    .wamuCard()
+
+                    if !showShared {
+                        PrivacyNote(text: session.jointEnabled
+                                    ? "Only you can see this. \(household.partnerName) sees an account only if you share it."
+                                    : "Only you can see your accounts. Turn on the joint view in Settings to share any of them.")
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(showShared ? "Shared total" : "Your money")
+                            .wamuSectionTitle()
+                        Text(Money.format(visible.reduce(0) { $0 + $1.signedBalance }))
+                            .font(WamuFont.display(48, weight: .ultraLight))
+                            .foregroundStyle(Color.wamuInk)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        Text("\(visible.count) account\(visible.count == 1 ? "" : "s")")
+                            .font(.footnote)
+                            .foregroundStyle(Color.wamuMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .wamuCard(padding: 20)
 
                     ForEach(forecasts, id: \.accountId) { forecast in
                         ForecastCard(forecast: forecast)
                     }
 
-                    if accounts.isEmpty {
-                        if session.mode == .live {
+                    if visible.isEmpty {
+                        if showShared {
+                            EmptyStateView(symbol: "person.2", title: "Nothing shared yet",
+                                           message: "Open one of your accounts and turn on sharing. \(household.partnerName) can share theirs the same way.")
+                        } else if session.mode == .live {
                             ConnectBankCard()
                         } else {
                             EmptyStateView(symbol: "building.columns", title: "No accounts", message: "Accounts you connect appear here.")
@@ -65,20 +73,13 @@ struct AccountsView: View {
                             SectionHeader(title: group.title, trailing: Money.format(group.accounts.reduce(0) { $0 + $1.signedBalance }))
                             VStack(spacing: 0) {
                                 ForEach(Array(group.accounts.enumerated()), id: \.element.id) { index, account in
-                                    if index > 0 { Divider().padding(.leading, 60) }
+                                    if index > 0 { Divider().overlay(Color.wamuLine).padding(.leading, 60) }
                                     NavigationLink {
                                         AccountDetailView(accountId: account.id)
                                     } label: {
                                         AccountRow(account: account, household: household)
                                     }
                                     .buttonStyle(.plain)
-                                    .contextMenu {
-                                        Button {
-                                            Task { await model.setJoint(!account.isJoint, account: account) }
-                                        } label: {
-                                            Label(account.isJoint ? "Mark as personal" : "Mark as joint", systemImage: account.isJoint ? "person.fill" : "person.2.fill")
-                                        }
-                                    }
                                 }
                             }
                             .wamuCard(padding: 12)
@@ -89,27 +90,20 @@ struct AccountsView: View {
             }
             .background(Color.wamuCream.ignoresSafeArea())
             .refreshable { await model.refresh() }
-            .navigationTitle("Balances")
+            .navigationTitle("Accounts")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if session.mode == .live {
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             Task { await model.linkBank() }
                         } label: {
-                            if model.isLinking { ProgressView() } else { Text("Add") }
+                            if model.isLinking { ProgressView() } else { Image(systemName: "plus") }
                         }
+                        .accessibilityLabel("Link another bank")
                     }
                 }
             }
-        }
-    }
-
-    private func matches(_ account: BankAccount) -> Bool {
-        switch scope {
-        case .all: return true
-        case .mine: return account.ownership(myId: session.myId) == .mine
-        case .partner: return account.ownership(myId: session.myId) == .partner
-        case .joint: return account.isJoint
         }
     }
 
@@ -129,6 +123,26 @@ struct AccountsView: View {
             let items = accounts.filter { kinds.contains($0.kind) }
             return items.isEmpty ? nil : AccountGroup(title: title, accounts: items)
         }
+    }
+}
+
+/// "Only you can see this" banner on private screens.
+struct PrivacyNote: View {
+    var text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock")
+                .font(.system(size: 15, weight: .regular))
+                .foregroundStyle(Color.wamuInk)
+            Text(text)
+                .font(.footnote)
+                .foregroundStyle(Color.wamuInk.opacity(0.85))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
     }
 }
 
@@ -153,7 +167,7 @@ struct AccountRow: View {
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(account.name)
-                    .font(.body.weight(.semibold))
+                    .font(.body)
                     .foregroundStyle(Color.wamuInk)
                     .lineLimit(1)
                 Text([account.institution, account.mask.map { "••\($0)" }].compactMap { $0 }.joined(separator: " "))
@@ -165,9 +179,12 @@ struct AccountRow: View {
                 Text(Money.format(account.signedBalance))
                     .font(WamuFont.number(16))
                     .foregroundStyle(account.signedBalance < 0 ? Color.wamuRed : Color.wamuInk)
-                Text(household.label(owner))
-                    .font(.caption)
-                    .foregroundStyle(Color.wamuMuted)
+                Text(account.isJoint ? "Shared" : (owner == .partner ? household.label(owner) : "Private"))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(account.isJoint ? Color.wamuPartner : Color.wamuMuted)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(account.isJoint ? Color.wamuPartner.opacity(0.08) : Color.wamuSection, in: Capsule())
             }
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -231,7 +248,7 @@ struct ForecastChart: View {
         Chart {
             ForEach(points) { point in
                 AreaMark(x: .value("Day", point.day), y: .value("Balance", point.balance))
-                    .foregroundStyle(LinearGradient(colors: [Color.wamuRed.opacity(0.25), Color.wamuRed.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(Color.wamuRed.opacity(0.08))
                 LineMark(x: .value("Day", point.day), y: .value("Balance", point.balance))
                     .foregroundStyle(Color.wamuRed)
                     .interpolationMethod(.monotone)
@@ -282,13 +299,20 @@ struct AccountDetailView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(Color.wamuMuted)
                         }
-                        Toggle(isOn: Binding(get: { account.isJoint }, set: { value in Task { await model.setJoint(value, account: account) } })) {
-                            Text("Shared joint account").font(.body.weight(.medium))
-                        }
-                        .tint(.wamuRed)
-                        .frame(minHeight: Metrics.minTouch)
                     }
                     .padding(.vertical, 6)
+                }
+                if account.ownerId == session.myId {
+                    Section {
+                        Toggle(isOn: Binding(get: { account.shareRequested }, set: { value in Task { await model.setJoint(value, account: account) } })) {
+                            Text("Share with \(household.partnerName)").font(.body.weight(.medium))
+                        }
+                        .tint(.wamuInk)
+                        .disabled(!session.jointEnabled)
+                        .frame(minHeight: Metrics.minTouch)
+                    } footer: {
+                        Text(sharingFooter(account, partner: household.partnerName))
+                    }
                 }
                 if account.kind.isSpendingCash,
                    let forecast = OverdraftForecaster(warningThreshold: session.lowBalanceThreshold).forecast(accounts: [account.snapshot(myId: session.myId)], transactions: txns.map(\.snapshot)).first {
@@ -319,5 +343,18 @@ struct AccountDetailView: View {
         .background(Color.wamuCream.ignoresSafeArea())
         .navigationTitle(matches.first?.name ?? "Account")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func sharingFooter(_ account: BankAccount, partner: String) -> String {
+        if !session.jointEnabled {
+            return "Private. Turn on the joint view in Settings to share accounts with \(partner)."
+        }
+        if account.isJoint {
+            return "\(partner) can see this account, its balance and its transactions."
+        }
+        if account.shareRequested {
+            return "Shared once \(partner) turns on the joint view too."
+        }
+        return "Off: \(partner) can't see this account, its balance or its transactions."
     }
 }

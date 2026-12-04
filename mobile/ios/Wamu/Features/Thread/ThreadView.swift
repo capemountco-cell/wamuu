@@ -289,7 +289,6 @@ struct MessageBubble: View {
                     .background(isMine ? color : Color.wamuCard,
                                 in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: isMine ? 18 : 4,
                                                            bottomTrailingRadius: isMine ? 4 : 18, topTrailingRadius: 18, style: .continuous))
-                    .shadow(color: Color.wamuInk.opacity(isMine ? 0 : 0.05), radius: 4, x: 0, y: 1)
                 if message.isPendingUpload {
                     Label("Sending…", systemImage: "clock")
                         .font(.caption2)

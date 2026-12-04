@@ -27,11 +27,28 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                 }
 
+                Section {
+                    Toggle(isOn: Binding(get: { session.jointEnabled }, set: { value in Task { await model.setJointView(value) } })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Joint view with \(session.partnerName ?? "your partner")")
+                            Text(session.jointEnabled ? "On: accounts you share appear for both of you" : "Off: WAMU works as your private banking app")
+                                .font(.footnote)
+                                .foregroundStyle(Color.wamuMuted)
+                        }
+                    }
+                    .tint(.wamuInk)
+                    LabeledContent("Shared accounts", value: sharedCount == 0 ? "None" : "\(sharedCount)")
+                } header: {
+                    Text("Sharing")
+                } footer: {
+                    Text("Every account starts private. With the joint view on, open one of your accounts to share it. Your partner sees an account only after you share it and both of you turn on the joint view; private accounts never leave the WAMU server.")
+                }
+
                 Section("Household") {
                     LabeledContent("Partner", value: session.partnerName ?? "Not joined yet")
                     if let code = session.inviteCode {
                         LabeledContent("Invite code") {
-                            Text(code).font(.body.monospaced().weight(.bold)).foregroundStyle(Color.wamuRed).textSelection(.enabled)
+                            Text(code).font(.body.monospaced().weight(.bold)).foregroundStyle(Color.wamuInk).textSelection(.enabled)
                         }
                         ShareLink(item: "Join me on WAMU so we can manage money together. Our household code is \(code).") {
                             Label("Share invite code", systemImage: "square.and.arrow.up")
@@ -40,7 +57,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("Linked accounts", value: "\(accounts.count)")
+                    LabeledContent("Your linked accounts", value: "\(accounts.filter { $0.ownerId == session.myId }.count)")
                     if session.mode == .live {
                         Button {
                             dismiss()
@@ -114,6 +131,8 @@ struct SettingsView: View {
                     Text("WAMU \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.wamuCream.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -130,6 +149,10 @@ struct SettingsView: View {
                 Text(session.mode == .demo ? "Sample data will be cleared from this phone." : "This removes your bank connections and data from this phone and from the WAMU server.")
             }
         }
+    }
+
+    private var sharedCount: Int {
+        accounts.filter { $0.ownerId == session.myId && $0.isJoint }.count
     }
 
     private func testServer() async {

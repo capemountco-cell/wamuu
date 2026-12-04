@@ -39,7 +39,10 @@ final class BankAccount {
     var subtype: String?
     var currentBalance: Double
     var availableBalance: Double?
+    /// Shared with your partner right now. Private accounts never reach the partner's phone.
     var isJoint: Bool
+    /// The owner chose to share it; it is shared once both people turn on the joint view.
+    var shareRequested: Bool = false
     var updatedAt: Date
 
     init(id: String, ownerId: String, name: String, mask: String?, institution: String?, kind: AccountKind, subtype: String?, currentBalance: Double, availableBalance: Double?, isJoint: Bool, updatedAt: Date = .now) {
@@ -53,6 +56,7 @@ final class BankAccount {
         self.currentBalance = currentBalance
         self.availableBalance = availableBalance
         self.isJoint = isJoint
+        self.shareRequested = isJoint
         self.updatedAt = updatedAt
     }
 

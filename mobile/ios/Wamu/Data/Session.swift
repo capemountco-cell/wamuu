@@ -30,6 +30,8 @@ final class Session {
     var partnerColorHex: String? { didSet { defaults.set(partnerColorHex, forKey: Keys.partnerColor) } }
     var notifyDeposits: Bool { didSet { defaults.set(notifyDeposits, forKey: Keys.notifyDeposits) } }
     var depositMinimum: Double { didSet { defaults.set(depositMinimum, forKey: Keys.depositMinimum) } }
+    /// Joint view with your partner. Off by default: WAMU is a private banking app until you turn it on.
+    var jointEnabled: Bool { didSet { defaults.set(jointEnabled, forKey: Keys.jointEnabled) } }
     /// When each bank account first appeared on this phone. History from before then never notifies.
     var accountsFirstSeen: [String: Date] {
         didSet { defaults.set(accountsFirstSeen.mapValues(\.timeIntervalSince1970), forKey: Keys.accountsFirstSeen) }
@@ -53,6 +55,7 @@ final class Session {
         partnerColorHex = defaults.string(forKey: Keys.partnerColor)
         notifyDeposits = defaults.object(forKey: Keys.notifyDeposits) as? Bool ?? true
         depositMinimum = defaults.object(forKey: Keys.depositMinimum) as? Double ?? 0
+        jointEnabled = defaults.bool(forKey: Keys.jointEnabled)
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]
         accountsFirstSeen = seen.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -76,7 +79,7 @@ final class Session {
 
     func reset() {
         token = nil
-        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen] {
+        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen, Keys.jointEnabled] {
             defaults.removeObject(forKey: key)
         }
         mode = .onboarding
@@ -90,6 +93,7 @@ final class Session {
         myColorHex = nil
         partnerColorHex = nil
         accountsFirstSeen = [:]
+        jointEnabled = false
     }
 
     private enum Keys {
@@ -110,6 +114,7 @@ final class Session {
         static let partnerColor = "wamu.partnerColor"
         static let depositMinimum = "wamu.depositMinimum"
         static let accountsFirstSeen = "wamu.accountsFirstSeen"
+        static let jointEnabled = "wamu.jointEnabled"
     }
 }
 

@@ -120,31 +120,29 @@ private struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color.wamuRed, Color.wamuRedDeep], startPoint: .top, endPoint: .bottom)
+            Color.wamuCream
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 24) {
                 Text("WAMU")
-                    .font(.system(size: 20, weight: .heavy, design: .rounded))
-                    .tracking(4)
-                    .foregroundStyle(.white.opacity(0.9))
+                    .font(.system(size: 16, weight: .light))
+                    .tracking(6.5)
+                    .foregroundStyle(Color.wamuInk)
                 Spacer()
-                Text("Money talk,\nmade easy.")
-                    .font(WamuFont.display(46, weight: .bold))
-                    .foregroundStyle(.white)
+                Text("Your money.\nTogether when\nyou want it.")
+                    .font(WamuFont.display(40, weight: .ultraLight))
+                    .foregroundStyle(Color.wamuInk)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
-                    FeatureLine(symbol: "building.columns.fill", text: "Both of your banks in one shared view")
-                    FeatureLine(symbol: "bell.badge.fill", text: "Warnings before an account goes overdrawn")
+                    FeatureLine(symbol: "lock", text: "Every bank in one private view")
+                    FeatureLine(symbol: "bell", text: "Warnings before an account goes overdrawn")
                     FeatureLine(symbol: "magnifyingglass", text: "Subscriptions and strange charges spotted for you")
-                    FeatureLine(symbol: "bubble.left.and.bubble.right.fill", text: "Swipe any transaction to talk it through")
+                    FeatureLine(symbol: "person.2", text: "Share accounts with your partner only if you choose")
                 }
                 Spacer()
                 Button("Get started", action: onStart)
-                    .buttonStyle(PrimaryButtonStyle(background: .white, foreground: .wamuRed))
+                    .buttonStyle(PrimaryButtonStyle())
                 Button("Explore a sample household", action: onDemo)
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: Metrics.minTouch)
+                    .buttonStyle(SecondaryButtonStyle())
             }
             .padding(28)
         }
@@ -158,13 +156,14 @@ private struct FeatureLine: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 16, weight: .regular))
                 .frame(width: 36, height: 36)
-                .background(.white.opacity(0.18), in: Circle())
+                .background(Color.wamuCard, in: Circle())
+                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1))
             Text(text)
-                .font(.body.weight(.medium))
+                .font(.body)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.wamuInk)
     }
 }
 
@@ -230,9 +229,9 @@ private struct ChoiceCard: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(isSelected ? .white : Color.wamuRed)
+                    .foregroundStyle(isSelected ? .white : Color.wamuInk)
                     .frame(width: 44, height: 44)
-                    .background(isSelected ? Color.wamuRed : Color.wamuRedSoft, in: Circle())
+                    .background(isSelected ? Color.wamuInk : Color.wamuSection, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(Color.wamuInk)
                     Text(detail).font(.subheadline).foregroundStyle(Color.wamuMuted)
@@ -240,11 +239,11 @@ private struct ChoiceCard: View {
                 Spacer()
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(isSelected ? Color.wamuRed : Color.wamuLine)
+                    .foregroundStyle(isSelected ? Color.wamuInk : Color.wamuLine)
             }
             .padding(16)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(isSelected ? Color.wamuRed : Color.wamuLine, lineWidth: isSelected ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(isSelected ? Color.wamuInk : Color.wamuLine, lineWidth: isSelected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

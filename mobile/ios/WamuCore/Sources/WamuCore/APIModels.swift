@@ -19,12 +19,15 @@ public struct MemberDTO: Codable, Sendable, Equatable {
     public var color: String?
     /// Base64 JPEG profile photo, kept small (256 px).
     public var avatar: String?
+    /// True once this person turned on the joint view. Missing from older servers: treat as off.
+    public var sharingEnabled: Bool?
 
-    public init(id: String, name: String, color: String? = nil, avatar: String? = nil) {
+    public init(id: String, name: String, color: String? = nil, avatar: String? = nil, sharingEnabled: Bool? = nil) {
         self.id = id
         self.name = name
         self.color = color
         self.avatar = avatar
+        self.sharingEnabled = sharingEnabled
     }
 }
 
@@ -88,9 +91,13 @@ public struct AccountDTO: Codable, Sendable, Equatable {
     public var subtype: String?
     public var currentBalance: Double?
     public var availableBalance: Double?
+    /// Shared with the partner right now: the owner shared it and both people turned on the joint view.
     public var isJoint: Bool
+    /// The owner chose to share this account; it reaches the partner once both turn on the joint view.
+    public var shareRequested: Bool?
 
-    public init(id: String, ownerMemberId: String, name: String, mask: String? = nil, institution: String? = nil, type: String, subtype: String? = nil, currentBalance: Double? = nil, availableBalance: Double? = nil, isJoint: Bool) {
+    public init(id: String, ownerMemberId: String, name: String, mask: String? = nil, institution: String? = nil, type: String, subtype: String? = nil, currentBalance: Double? = nil, availableBalance: Double? = nil, isJoint: Bool, shareRequested: Bool? = nil) {
+        self.shareRequested = shareRequested
         self.id = id
         self.ownerMemberId = ownerMemberId
         self.name = name
@@ -187,6 +194,11 @@ public struct ReviewRequest: Codable, Sendable {
         self.transactionId = transactionId
         self.reviewed = reviewed
     }
+}
+
+public struct SharingRequest: Codable, Sendable {
+    public var enabled: Bool
+    public init(enabled: Bool) { self.enabled = enabled }
 }
 
 public struct OwnershipRequest: Codable, Sendable {

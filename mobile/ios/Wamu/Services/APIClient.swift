@@ -62,6 +62,11 @@ struct APIClient {
         let _: OKResponse = try await send("POST", "/accounts/ownership", body: OwnershipRequest(accountId: accountId, isJoint: isJoint))
     }
 
+    /// Turns the joint view on or off for this person and returns the household.
+    func setSharing(_ enabled: Bool) async throws -> HouseholdDTO {
+        try await send("POST", "/sharing", body: SharingRequest(enabled: enabled))
+    }
+
     /// Asks the server to put a balance forecast into plain words. The server holds the OpenAI key.
     func forecastInsight(_ brief: ForecastBriefRequest) async throws -> ForecastInsightDTO {
         try await send("POST", "/insights/forecast", body: brief, timeout: 15)

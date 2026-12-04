@@ -128,10 +128,8 @@ final class AppModel {
         session.partnerColorHex = nil
         session.inviteCode = nil
         session.hasHousehold = true
-        SampleData.seed(into: context, myName: name, partnerName: partnerName)
-        try? context.save()
         session.mode = .demo
-        evaluateAlerts(notify: false)
+        reseedDemo()
     }
 
     func signOut() async {
@@ -167,6 +165,9 @@ final class AppModel {
             }
         }
         session.myColorHex = household.members.first { $0.id == session.myId }?.color
+        if let mine = household.members.first(where: { $0.id == session.myId }) {
+            session.jointEnabled = mine.sharingEnabled ?? false
+        }
         if let partner = household.members.first(where: { $0.id != session.myId }) {
             session.partnerName = partner.name
             session.partnerColorHex = partner.color
@@ -205,7 +206,9 @@ final class AppModel {
             do {
                 await flushPendingMessages()
                 let feed = try await api.sync(since: session.syncCursor)
-                merge(feed: feed, notify: true)
+                if merge(feed: feed, notify: true) {
+                    merge(feed: try await api.feed(since: nil), notify: false)
+                }
                 let waiting = evaluateAlerts(notify: true)
                 session.lastSyncAt = .now
                 await writeForecastAlerts(notifying: waiting)
@@ -226,7 +229,9 @@ final class AppModel {
         guard session.mode == .live else { return }
         do {
             let feed = try await api.feed(since: session.syncCursor)
-            merge(feed: feed, notify: true)
+            if merge(feed: feed, notify: true) {
+                merge(feed: try await api.feed(since: nil), notify: false)
+            }
         } catch {
             // Polling is best-effort; the next pull-to-refresh will surface errors.
         }
@@ -236,7 +241,9 @@ final class AppModel {
         guard session.mode == .live else { return }
         do {
             let feed = try await api.sync(since: session.syncCursor)
-            merge(feed: feed, notify: true)
+            if merge(feed: feed, notify: true) {
+                merge(feed: try await api.feed(since: nil), notify: false)
+            }
             let waiting = evaluateAlerts(notify: true)
             session.lastSyncAt = .now
             await writeForecastAlerts(notifying: waiting)
@@ -253,12 +260,19 @@ final class AppModel {
         try? BGTaskScheduler.shared.submit(request)
     }
 
-    func merge(feed: FeedDTO, notify: Bool) {
+    /// Stores what the server sent. Returns true when an account appeared that this phone has not
+    /// seen (a partner just shared it), so the caller should fetch its full history.
+    @discardableResult
+    func merge(feed: FeedDTO, notify: Bool) -> Bool {
         if let household = feed.household {
             apply(household: household)
         }
 
+        // The server sends every account this person may see. Anything else was made private.
+        removeAccounts(notIn: Set(feed.accounts.map(\.id)))
         let existingAccounts = Dictionary(uniqueKeysWithValues: accounts().map { ($0.id, $0) })
+        let hadCursor = session.syncCursor != nil
+        let appeared = feed.accounts.contains { existingAccounts[$0.id] == nil }
         for dto in feed.accounts {
             let kind = AccountKind.fromPlaid(type: dto.type, subtype: dto.subtype)
             let current = dto.currentBalance ?? dto.availableBalance ?? 0
@@ -272,10 +286,13 @@ final class AppModel {
                 account.currentBalance = current
                 account.availableBalance = dto.availableBalance
                 account.isJoint = dto.isJoint
+                account.shareRequested = dto.shareRequested ?? dto.isJoint
                 account.updatedAt = .now
             } else {
-                context.insert(BankAccount(id: dto.id, ownerId: dto.ownerMemberId, name: dto.name, mask: dto.mask, institution: dto.institution,
-                                           kind: kind, subtype: dto.subtype, currentBalance: current, availableBalance: dto.availableBalance, isJoint: dto.isJoint))
+                let account = BankAccount(id: dto.id, ownerId: dto.ownerMemberId, name: dto.name, mask: dto.mask, institution: dto.institution,
+                                          kind: kind, subtype: dto.subtype, currentBalance: current, availableBalance: dto.availableBalance, isJoint: dto.isJoint)
+                account.shareRequested = dto.shareRequested ?? dto.isJoint
+                context.insert(account)
             }
         }
 
@@ -330,6 +347,65 @@ final class AppModel {
         session.syncCursor = feed.serverTime
         try? context.save()
         revision += 1
+        return hadCursor && appeared
+    }
+
+    /// Drops accounts this person can no longer see, with their transactions, threads and alerts.
+    private func removeAccounts(notIn keep: Set<String>) {
+        let gone = ((try? context.fetch(FetchDescriptor<BankAccount>())) ?? []).filter { !keep.contains($0.id) }
+        guard !gone.isEmpty else { return }
+        let goneIds = Set(gone.map(\.id))
+        let txns = ((try? context.fetch(FetchDescriptor<Txn>())) ?? []).filter { goneIds.contains($0.accountId) }
+        let txnIds = Set(txns.map(\.id))
+        for message in (try? context.fetch(FetchDescriptor<ThreadMessage>())) ?? [] where txnIds.contains(message.transactionId) {
+            context.delete(message)
+        }
+        for alert in (try? context.fetch(FetchDescriptor<StoredAlert>())) ?? [] {
+            if let id = alert.transactionId, txnIds.contains(id) { context.delete(alert); continue }
+            if let id = alert.accountId, goneIds.contains(id) { context.delete(alert) }
+        }
+        txns.forEach(context.delete)
+        gone.forEach(context.delete)
+    }
+
+    // MARK: - Sharing
+
+    /// Turns the joint view on or off. Off keeps every account on this phone private: nothing of
+    /// yours reaches your partner, and their accounts leave this phone.
+    func setJointView(_ enabled: Bool) async {
+        session.jointEnabled = enabled
+        switch session.mode {
+        case .live:
+            do {
+                apply(household: try await api.setSharing(enabled))
+                await refresh()
+            } catch {
+                session.jointEnabled = !enabled
+                errorMessage = error.localizedDescription
+            }
+        case .demo:
+            reseedDemo()
+        case .onboarding:
+            break
+        }
+    }
+
+    /// The sample household follows the same rule: with the joint view off only your own accounts exist.
+    private func reseedDemo() {
+        let name = session.myName
+        let partnerName = session.partnerName ?? "Jordan"
+        clearLocalData()
+        SampleData.seed(into: context, myName: name, partnerName: partnerName)
+        if !session.jointEnabled {
+            for account in accounts() {
+                account.isJoint = false
+                account.shareRequested = false
+            }
+            removeAccounts(notIn: Set(accounts().filter { $0.ownerId == session.myId }.map(\.id)))
+        }
+        try? context.save()
+        revision += 1
+        evaluateAlerts(notify: false)
     }
 
     // MARK: - Alerts
@@ -581,13 +657,17 @@ final class AppModel {
         }
     }
 
+    /// Shares one of your accounts with your partner, or makes it private again. Only the owner can.
     func setJoint(_ isJoint: Bool, account: BankAccount) async {
-        account.isJoint = isJoint
+        guard account.ownerId == session.myId else { return }
+        account.shareRequested = isJoint
+        account.isJoint = isJoint && session.jointEnabled
         try? context.save()
         revision += 1
         guard session.mode == .live else { return }
         do {
             try await api.setJoint(isJoint, accountId: account.id)
+            await refresh()
         } catch {
             errorMessage = error.localizedDescription
         }

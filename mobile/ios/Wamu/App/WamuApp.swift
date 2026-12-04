@@ -10,6 +10,29 @@ struct WamuApp: App {
         self.session = session
         self.model = AppModel(session: session)
         NotificationService.shared.configure()
+        Self.styleSystemBars()
+    }
+
+    /// Flat bars: the page color behind them, no hairline shadow, light spaced titles.
+    private static func styleSystemBars() {
+        let ink = UIColor(red: 0x1B / 255, green: 0x1F / 255, blue: 0x24 / 255, alpha: 1)
+        let page = UIColor(red: 0xF6 / 255, green: 0xF7 / 255, blue: 0xF9 / 255, alpha: 1)
+        let nav = UINavigationBarAppearance()
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = page
+        nav.shadowColor = .clear
+        nav.titleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 15, weight: .regular), .kern: 2.5]
+        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 32, weight: .light)]
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+
+        let tab = UITabBarAppearance()
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = .white
+        tab.shadowColor = UIColor(red: 0xE6 / 255, green: 0xE9 / 255, blue: 0xED / 255, alpha: 1)
+        UITabBar.appearance().standardAppearance = tab
+        UITabBar.appearance().scrollEdgeAppearance = tab
     }
 
     var body: some Scene {
@@ -18,7 +41,7 @@ struct WamuApp: App {
                 .environment(model)
                 .environment(session)
                 .modelContainer(model.container)
-                .tint(.wamuNavy)
+                .tint(.wamuInk)
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { [model] in
             await model.backgroundRefresh()
@@ -78,22 +101,27 @@ struct MainTabView: View {
     var body: some View {
         TabView(selection: $tab) {
             MeView(selectTab: { tab = $0 })
-                .tabItem { Label("Me", systemImage: "person.crop.circle.fill") }
+                .tabItem { Label("Me", systemImage: "person.crop.circle") }
                 .tag(AppTab.me)
-            TogetherView()
-                .tabItem { Label("Together", systemImage: "person.2.fill") }
-                .tag(AppTab.together)
+            if session.jointEnabled {
+                TogetherView()
+                    .tabItem { Label("Together", systemImage: "person.2") }
+                    .tag(AppTab.together)
+            }
             ActivityView()
-                .tabItem { Label("Activity", systemImage: "list.bullet.rectangle.fill") }
+                .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
                 .tag(AppTab.activity)
             BillsView()
                 .tabItem { Label("Bills", systemImage: "calendar") }
                 .tag(AppTab.bills)
             InsightsView()
-                .tabItem { Label("Insights", systemImage: "chart.pie.fill") }
+                .tabItem { Label("Insights", systemImage: "chart.pie") }
                 .tag(AppTab.insights)
         }
-        .tint(.wamuNavy)
+        .tint(.wamuInk)
+        .onChange(of: session.jointEnabled) { _, on in
+            if !on, tab == .together { tab = .me }
+        }
         .sheet(item: $deepLink) { link in
             NavigationStack {
                 ThreadView(transactionId: link.id)
