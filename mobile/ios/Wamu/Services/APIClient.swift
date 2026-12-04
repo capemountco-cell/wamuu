@@ -38,8 +38,9 @@ struct APIClient {
         try await send("POST", "/plaid/exchange", body: ExchangeRequest(publicToken: publicToken))
     }
 
-    func sync(since: String?) async throws -> FeedDTO {
-        try await send("POST", "/sync", body: SyncRequest(since: since))
+    /// live: ask the banks for balances right now instead of the ones Plaid last stored.
+    func sync(since: String?, live: Bool = false) async throws -> FeedDTO {
+        try await send("POST", "/sync", body: SyncRequest(since: since, live: live))
     }
 
     func feed(since: String?) async throws -> FeedDTO {
@@ -125,4 +126,4 @@ private struct ProfileReply: Decodable {
         household = try? HouseholdDTO(from: decoder)
     }
 }
-private struct SyncRequest: Codable { var since: String? }
+private struct SyncRequest: Codable { var since: String?; var live: Bool }

@@ -41,7 +41,7 @@ struct TogetherView: View {
             }
             .background(Color.wamuCream.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { settleBar(ledger: ledger) }
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(live: true) }
             .navigationDestination(for: String.self) { id in ThreadView(transactionId: id) }
             .toolbar(.hidden, for: .navigationBar)
             .confirmationDialog(settleTitle(ledger.balance), isPresented: $confirmSettle, titleVisibility: .visible) {
@@ -149,7 +149,7 @@ struct TogetherView: View {
         .padding(.top, 8)
         .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.wamuCream.padding(.top, -500))
+        .background(Color.wamuCream)
     }
 
     private func chips(household: Household) -> some View {
