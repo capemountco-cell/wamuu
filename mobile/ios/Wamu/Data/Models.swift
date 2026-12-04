@@ -62,11 +62,23 @@ final class BankAccount {
 
     var kind: AccountKind { AccountKind(rawValue: kindRaw) ?? .other }
 
-    /// Credit and loan balances are debts, so they count against net worth.
+    /// The money you actually have: for cash accounts the bank's available
+    /// balance (after pending charges), and credit and loan balances count as debts.
     var signedBalance: Double {
         switch kind {
         case .credit, .loan: return -currentBalance
+        case .checking, .savings: return availableBalance ?? currentBalance
         default: return currentBalance
+        }
+    }
+
+    /// Charges the bank has not posted yet: the gap between current and available.
+    var pendingAmount: Double {
+        switch kind {
+        case .checking, .savings:
+            guard let availableBalance else { return 0 }
+            return max(currentBalance - availableBalance, 0)
+        default: return 0
         }
     }
 

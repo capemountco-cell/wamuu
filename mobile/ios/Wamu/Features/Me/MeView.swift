@@ -113,7 +113,9 @@ struct MeView: View {
                 .lineLimit(1)
                 .contentTransition(.numericText())
                 .padding(.top, 4)
-            Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts") · only you can see this")
+            Text(summary.pending >= 0.005
+                 ? "Available balance · \(money(summary.pending)) pending"
+                 : "\(accountCount) \(accountCount == 1 ? "account" : "accounts") · only you can see this")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.wamuSilverText)
                 .padding(.top, 6)
@@ -303,6 +305,7 @@ struct PersonalSummary {
     }
 
     var total: Double
+    var pending: Double
     var safeToSpend: Double
     var spentThisMonth: Double
     var nextPayday: Date?
@@ -312,6 +315,7 @@ struct PersonalSummary {
     init(accounts: [BankAccount], transactions: [Txn], session: Session, now: Date = .now) {
         let ids = Set(accounts.map(\.id))
         total = accounts.filter { $0.kind != .investment }.reduce(0) { $0 + $1.signedBalance }
+        pending = accounts.reduce(0) { $0 + $1.pendingAmount }
         let calendar = Calendar.current
         spentThisMonth = transactions
             .filter { ids.contains($0.accountId) && $0.amount > 0 && calendar.isDate($0.date, equalTo: now, toGranularity: .month) }
