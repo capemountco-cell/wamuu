@@ -30,3 +30,11 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# iOS companion app build output
+mobile/ios/Wamu.xcodeproj
+mobile/ios/build
+mobile/ios/Payload
+mobile/ios/*.ipa
+mobile/ios/*.log
+mobile/ios/WamuCore/.build
