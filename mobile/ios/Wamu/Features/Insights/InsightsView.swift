@@ -115,7 +115,7 @@ struct InsightsView: View {
         .frame(height: 240)
         .frame(maxWidth: .infinity)
         .padding(20)
-        .background(SilverGradient(), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .background(SilverGradient.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }

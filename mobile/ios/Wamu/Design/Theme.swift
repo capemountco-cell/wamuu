@@ -86,7 +86,10 @@ struct CardBackground: ViewModifier {
 
 /// Brushed silver, light at the top left and deeper at the bottom right.
 struct SilverGradient: View {
-    var body: some View {
+    var body: some View { SilverGradient.fill }
+
+    /// The same gradient as a shape style, for `.background(_:in:)`.
+    static var fill: LinearGradient {
         LinearGradient(stops: [
             .init(color: Color(hex: 0xF8F9FA), location: 0),
             .init(color: Color(hex: 0xE2E5E9), location: 0.45),
@@ -104,7 +107,7 @@ struct SilverCard<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(22)
             .foregroundStyle(Color.wamuInk)
-            .background(SilverGradient(), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .background(SilverGradient.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 1))
     }
 }
