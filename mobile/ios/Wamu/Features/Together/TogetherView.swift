@@ -32,6 +32,7 @@ struct TogetherView: View {
                         list(rows: rows.filter(matches), household: household)
                             .padding(.horizontal, 18)
                             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 18)
@@ -148,7 +149,7 @@ struct TogetherView: View {
         .padding(.top, 8)
         .padding(.bottom, 26)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(SilverGradient().padding(.top, -500))
+        .background(Color.wamuCream.padding(.top, -500))
     }
 
     private func chips(household: Household) -> some View {

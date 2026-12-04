@@ -108,7 +108,7 @@ struct ActivityView: View {
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color.wamuCream.ignoresSafeArea())
             .searchable(text: $search, prompt: "Search merchants or categories")
@@ -184,7 +184,8 @@ struct ActivityView: View {
                 DarkChip(text: session.jointEnabled ? "JOINT VIEW" : "PRIVATE", symbol: session.jointEnabled ? "person.2.fill" : "lock.fill")
             }
             Text(Money.format(spent))
-                .font(.system(size: 46, weight: .bold).monospacedDigit())
+                .font(.system(size: 46, weight: .semibold).monospacedDigit())
+                .gradientText()
                 .tracking(-1)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)

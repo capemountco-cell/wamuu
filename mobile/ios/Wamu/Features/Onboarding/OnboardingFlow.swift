@@ -120,17 +120,17 @@ private struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            SilverGradient()
+            Color.wamuCream
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 24) {
                 Text("wamu")
                     .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Color.wamuInk)
                 Spacer()
-                Text("Your money.\nTogether when\nyou want it.")
-                    .font(.system(size: 40, weight: .bold))
-                    .tracking(-0.8)
-                    .foregroundStyle(Color.wamuInk)
+                (Text("Your money,\n").foregroundStyle(Color.wamuInk)
+                    + Text("together when\nyou want it").foregroundStyle(WamuGradient.words))
+                    .font(.system(size: 40, weight: .medium))
+                    .tracking(-1)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
                     FeatureLine(symbol: "lock", text: "Every bank in one private view")
@@ -158,7 +158,8 @@ private struct FeatureLine: View {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 38, height: 38)
-                .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1.5))
             Text(text)
                 .font(.body.weight(.medium))
         }
@@ -242,6 +243,7 @@ private struct ChoiceCard: View {
             }
             .padding(16)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
             .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(isSelected ? Color.wamuInk : Color.wamuLine, lineWidth: isSelected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
