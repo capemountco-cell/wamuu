@@ -24,7 +24,8 @@ struct SettingsView: View {
                                 .foregroundStyle(Color.wamuMuted)
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 10)
+                    .listRowBackground(SilverGradient())
                 }
 
                 Section {

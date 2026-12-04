@@ -70,11 +70,10 @@ struct CategoryIcon: View {
         ZStack(alignment: .bottomTrailing) {
             Image(systemName: Categories.symbol(for: category))
                 .symbolVariant(.none)
-                .font(.system(size: size * 0.4, weight: .regular))
+                .font(.system(size: size * 0.4, weight: .semibold))
                 .foregroundStyle(CategoryPalette.color(for: category))
                 .frame(width: size, height: size)
-                .background(CategoryPalette.color(for: category).opacity(0.08), in: Circle())
-                .overlay(Circle().stroke(CategoryPalette.color(for: category).opacity(0.18), lineWidth: 1))
+                .background(CategoryPalette.color(for: category).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
             if let ownerColor {
                 Circle()
                     .fill(ownerColor)

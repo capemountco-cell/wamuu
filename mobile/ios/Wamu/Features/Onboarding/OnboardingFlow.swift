@@ -120,16 +120,16 @@ private struct WelcomeView: View {
 
     var body: some View {
         ZStack {
-            Color.wamuCream
+            SilverGradient()
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 24) {
-                Text("WAMU")
-                    .font(.system(size: 16, weight: .light))
-                    .tracking(6.5)
+                Text("wamu")
+                    .font(.system(size: 22, weight: .bold))
                     .foregroundStyle(Color.wamuInk)
                 Spacer()
                 Text("Your money.\nTogether when\nyou want it.")
-                    .font(WamuFont.display(40, weight: .ultraLight))
+                    .font(.system(size: 40, weight: .bold))
+                    .tracking(-0.8)
                     .foregroundStyle(Color.wamuInk)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
@@ -156,12 +156,11 @@ private struct FeatureLine: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .regular))
-                .frame(width: 36, height: 36)
-                .background(Color.wamuCard, in: Circle())
-                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1))
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 38, height: 38)
+                .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Text(text)
-                .font(.body)
+                .font(.body.weight(.medium))
         }
         .foregroundStyle(Color.wamuInk)
     }

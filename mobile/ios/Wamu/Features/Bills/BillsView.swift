@@ -147,7 +147,8 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol)
-                .foregroundStyle(Color.wamuRed)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Color.wamuInk)
             Text(value)
                 .font(WamuFont.display(22, weight: .bold))
                 .foregroundStyle(Color.wamuInk)
@@ -155,10 +156,12 @@ struct StatTile: View {
                 .minimumScaleFactor(0.7)
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.wamuMuted)
+                .foregroundStyle(Color.wamuSilverText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .wamuCard()
+        .padding(18)
+        .background(SilverGradient(), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 1))
     }
 }
 

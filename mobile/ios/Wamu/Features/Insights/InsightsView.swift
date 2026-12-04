@@ -102,8 +102,8 @@ struct InsightsView: View {
             }
             VStack(spacing: 2) {
                 Text("We spent")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.wamuMuted)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.wamuSilverText)
                 Text(Money.format(summary.moneyOut, showCents: false))
                     .font(WamuFont.display(32, weight: .bold))
                     .foregroundStyle(Color.wamuInk)
@@ -114,7 +114,9 @@ struct InsightsView: View {
         }
         .frame(height: 240)
         .frame(maxWidth: .infinity)
-        .wamuCard(padding: 20)
+        .padding(20)
+        .background(SilverGradient(), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.7), lineWidth: 1))
         .accessibilityElement(children: .combine)
     }
 
@@ -123,7 +125,7 @@ struct InsightsView: View {
         let total = max(summary.moneyOut, 1)
         return VStack(alignment: .leading, spacing: 12) {
             Text("Who spent what")
-                .font(WamuFont.display(20))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(Color.wamuInk)
             GeometryReader { proxy in
                 HStack(spacing: 2) {

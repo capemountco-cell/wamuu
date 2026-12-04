@@ -38,20 +38,23 @@ struct AccountsView: View {
                                     : "Only you can see your accounts. Turn on the joint view in Settings to share any of them.")
                     }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(showShared ? "Shared total" : "Your money")
-                            .wamuSectionTitle()
+                    SilverCard {
+                        HStack {
+                            Text(showShared ? "Shared total" : "Your money")
+                                .font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(Color.wamuSilverText)
+                            Spacer()
+                            DarkChip(text: showShared ? "SHARED" : "PRIVATE", symbol: showShared ? "person.2.fill" : "lock.fill")
+                        }
                         Text(Money.format(visible.reduce(0) { $0 + $1.signedBalance }))
-                            .font(WamuFont.display(48, weight: .ultraLight))
-                            .foregroundStyle(Color.wamuInk)
+                            .font(.system(size: 46, weight: .bold).monospacedDigit())
+                            .tracking(-1)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                         Text("\(visible.count) account\(visible.count == 1 ? "" : "s")")
-                            .font(.footnote)
-                            .foregroundStyle(Color.wamuMuted)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.wamuSilverText)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .wamuCard(padding: 20)
 
                     ForEach(forecasts, id: \.accountId) { forecast in
                         ForecastCard(forecast: forecast)

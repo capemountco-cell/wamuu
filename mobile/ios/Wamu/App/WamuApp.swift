@@ -15,14 +15,14 @@ struct WamuApp: App {
 
     /// Flat bars: the page color behind them, no hairline shadow, light spaced titles.
     private static func styleSystemBars() {
-        let ink = UIColor(red: 0x1B / 255, green: 0x1F / 255, blue: 0x24 / 255, alpha: 1)
-        let page = UIColor(red: 0xF6 / 255, green: 0xF7 / 255, blue: 0xF9 / 255, alpha: 1)
+        let ink = UIColor(red: 0x14 / 255, green: 0x18 / 255, blue: 0x1D / 255, alpha: 1)
+        let page = UIColor(red: 0xF2 / 255, green: 0xF3 / 255, blue: 0xF5 / 255, alpha: 1)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = page
         nav.shadowColor = .clear
-        nav.titleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 15, weight: .regular), .kern: 2.5]
-        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 32, weight: .light)]
+        nav.titleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
+        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 34, weight: .bold)]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav

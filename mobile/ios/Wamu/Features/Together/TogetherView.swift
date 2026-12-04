@@ -25,22 +25,20 @@ struct TogetherView: View {
         let rows = ledgerRows(household: household)
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text("Together")
-                            .font(WamuFont.display(28, weight: .heavy))
-                            .foregroundStyle(Color.wamuInk)
-                        Spacer()
-                    }
-                    .padding(.top, 4)
+                VStack(alignment: .leading, spacing: 0) {
                     balanceCard(ledger: ledger, household: household)
-                    chips(household: household)
-                    list(rows: rows.filter(matches), household: household)
+                    VStack(alignment: .leading, spacing: 14) {
+                        chips(household: household)
+                        list(rows: rows.filter(matches), household: household)
+                            .padding(.horizontal, 18)
+                            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 18)
+                    .padding(.bottom, 24)
                 }
-                .padding(.horizontal, Metrics.pagePadding)
-                .padding(.bottom, 24)
             }
-            .background(Color.wamuCard.ignoresSafeArea())
+            .background(Color.wamuCream.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) { settleBar(ledger: ledger) }
             .refreshable { await model.refresh() }
             .navigationDestination(for: String.self) { id in ThreadView(transactionId: id) }
@@ -112,23 +110,28 @@ struct TogetherView: View {
         let partner = people.first { !$0.isMe }
         let balance = ledger.balance
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .bottom) {
-                HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                HStack(spacing: -10) {
                     PersonAvatar(name: session.myName, photo: me?.avatarData, color: household.colors.mine, softColor: household.colors.mineSoft, size: 40)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("You").font(.subheadline.weight(.bold))
-                        Text("paid \(Money.format(paid.mine, showCents: false))").font(.caption).foregroundStyle(Color.wamuMuted)
-                    }
-                }
-                Spacer()
-                HStack(spacing: 8) {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text(partnerFirst).font(.subheadline.weight(.bold))
-                        Text("paid \(Money.format(paid.partner, showCents: false))").font(.caption).foregroundStyle(Color.wamuMuted)
-                    }
                     PersonAvatar(name: session.partnerName ?? "Partner", photo: partner?.avatarData, color: household.colors.partner, softColor: household.colors.partnerSoft, size: 40)
                 }
+                Text("You & \(partnerFirst)").font(.system(size: 20, weight: .bold))
+                Spacer()
+                DarkChip(text: "JOINT VIEW", symbol: "person.2.fill")
             }
+            Text(abs(balance) < 0.005 ? "You're all square" : balance > 0 ? "\(partnerFirst) owes you" : "You owe \(partnerFirst)")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color.wamuSilverText)
+                .padding(.top, 18)
+            Text(Money.format(abs(balance)))
+                .font(.system(size: 50, weight: .bold).monospacedDigit())
+                .tracking(-1)
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+            Text("This month you paid \(Money.format(paid.mine, showCents: false)) · \(partnerFirst) paid \(Money.format(paid.partner, showCents: false))")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.wamuSilverText)
             GeometryReader { proxy in
                 HStack(spacing: 3) {
                     Capsule().fill(household.colors.mine).frame(width: max(6, (proxy.size.width - 3) * share))
@@ -138,21 +141,14 @@ struct TogetherView: View {
             .frame(height: 12)
             .accessibilityElement()
             .accessibilityLabel("This month you paid \(Int((share * 100).rounded())) percent of shared costs")
-            HStack(alignment: .firstTextBaseline) {
-                Text(abs(balance) < 0.005 ? "You're all square" : balance > 0 ? "\(partnerFirst) owes you" : "You owe \(partnerFirst)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.wamuMuted)
-                Spacer()
-                Text(abs(balance) < 0.005 ? Money.format(0) : (balance > 0 ? "+" : "−") + Money.format(abs(balance)))
-                    .font(.system(size: 34, weight: .heavy).monospacedDigit())
-                    .foregroundStyle(abs(balance) < 0.005 ? Color.wamuInk : balance > 0 ? household.colors.mine : household.colors.partner)
-                    .contentTransition(.numericText())
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-            }
+            .padding(.top, 6)
         }
-        .padding(16)
-        .background(Color.wamuCream, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .foregroundStyle(Color.wamuInk)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 26)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SilverGradient().padding(.top, -500))
     }
 
     private func chips(household: Household) -> some View {
@@ -179,8 +175,7 @@ struct TogetherView: View {
             .foregroundStyle(on ? Color.white : Color.wamuInk)
             .padding(.horizontal, 14)
             .frame(minHeight: Metrics.minTouch)
-            .background(on ? Color.wamuNavy : Color.wamuCard, in: Capsule())
-            .overlay(Capsule().stroke(on ? Color.clear : Color.wamuLine, lineWidth: 1))
+            .background(on ? Color.wamuNavy : Color.wamuSection, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -199,7 +194,7 @@ struct TogetherView: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu { splitMenu(row: row) }
-                Divider().overlay(Color.wamuLine)
+                if row.id != rows.last?.id { Divider().overlay(Color.wamuLine) }
             }
         }
     }
@@ -231,7 +226,7 @@ struct TogetherView: View {
             .padding(.horizontal, Metrics.pagePadding)
             .padding(.vertical, 10)
         }
-        .background(Color.wamuCard)
+        .background(Color.wamuCream)
     }
 }
 

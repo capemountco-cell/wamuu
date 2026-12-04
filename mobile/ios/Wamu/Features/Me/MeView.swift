@@ -25,29 +25,18 @@ struct MeView: View {
         let summary = PersonalSummary(accounts: mine, transactions: txns, session: session)
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    header(household: household)
-                    if session.mode == .live && accounts.isEmpty {
-                        ConnectBankCard()
+                VStack(alignment: .leading, spacing: 0) {
+                    hero(summary: summary, household: household, accountCount: mine.count)
+                    HStack(spacing: 12) {
+                        statCard("Safe to spend", money(summary.safeToSpend),
+                                 summary.nextPayday.map { "Until payday, \(DayFormat.weekdayShort($0))" } ?? "After upcoming bills")
+                        statCard("You spent", money(summary.spentThisMonth),
+                                 "In \(Date.now.formatted(.dateTime.month(.wide))) so far")
                     }
-                    if session.jointEnabled, session.mode == .live, session.partnerName == nil, let code = session.inviteCode {
-                        InvitePartnerCard(code: code)
-                    }
-                    moneyCard(summary: summary, household: household, accountCount: mine.count)
-                    if let line = summary.forecastLine {
-                        forecastRow(line)
-                    }
-                    if !sortedAlerts.isEmpty {
-                        alertsSection
-                    }
-                    accountsSection(mine)
-                    if session.jointEnabled {
-                        togetherCard(household: household)
-                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, -52)
+                    sections(summary: summary, household: household, mine: mine)
                 }
-                .padding(.horizontal, Metrics.pagePadding)
-                .padding(.top, 8)
-                .padding(.bottom, 32)
             }
             .background(Color.wamuCream.ignoresSafeArea())
             .refreshable { await model.refresh() }
@@ -67,6 +56,107 @@ struct MeView: View {
                 })
             }
         }
+    }
+
+    private func sections(summary: PersonalSummary, household: Household, mine: [BankAccount]) -> some View {
+                VStack(alignment: .leading, spacing: 18) {
+                    if session.mode == .live && accounts.isEmpty {
+                        ConnectBankCard()
+                    }
+                    if session.jointEnabled, session.mode == .live, session.partnerName == nil, let code = session.inviteCode {
+                        InvitePartnerCard(code: code)
+                    }
+                    if let line = summary.forecastLine {
+                        forecastRow(line)
+                    }
+                    if !sortedAlerts.isEmpty {
+                        alertsSection
+                    }
+                    accountsSection(mine)
+                    if session.jointEnabled {
+                        togetherCard(household: household)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 22)
+                .padding(.bottom, 32)
+    }
+
+    /// Silver top section: brand, your private total and the two main actions.
+    private func hero(summary: PersonalSummary, household: Household, accountCount: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Button { showProfile = true } label: {
+                    PersonAvatar(name: session.myName, photo: myPerson?.avatarData, color: household.colors.mine,
+                                 softColor: household.colors.mineSoft, size: 40)
+                }
+                .accessibilityLabel("Your profile")
+                Text("wamu")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(Color.wamuInk)
+                Spacer()
+                CircleIconButton(symbol: "bell", label: "Alerts, \(alerts.count)", badge: !alerts.isEmpty) { showAlerts = true }
+                CircleIconButton(symbol: "gearshape", label: "Settings") { showSettings = true }
+            }
+            HStack(spacing: 8) {
+                Text("\(greeting), \(session.greetingName)")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.wamuSilverText)
+                DarkChip(text: "PRIVATE", symbol: "lock.fill")
+            }
+            .padding(.top, 26)
+            Text(money(summary.total))
+                .font(.system(size: 50, weight: .bold).monospacedDigit())
+                .tracking(-1)
+                .foregroundStyle(Color.wamuInk)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .padding(.top, 4)
+            Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts") · only you can see this")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.wamuSilverText)
+                .padding(.top, 6)
+            HStack(spacing: 12) {
+                Button { showAllAccounts = true } label: {
+                    Label("Accounts", systemImage: "building.columns")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                if session.mode == .live {
+                    Button { Task { await model.linkBank() } } label: {
+                        Label("Add a bank", systemImage: "plus")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                } else {
+                    Button { withAnimation { hideAmounts.toggle() } } label: {
+                        Label(hideAmounts ? "Show amounts" : "Hide amounts", systemImage: hideAmounts ? "eye" : "eye.slash")
+                    }
+                    .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+            .padding(.top, 22)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 80)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(SilverGradient().padding(.top, -500))
+    }
+
+    private func statCard(_ title: String, _ value: String, _ caption: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline).foregroundStyle(Color.wamuMuted)
+            Text(value)
+                .font(.system(size: 26, weight: .bold).monospacedDigit())
+                .foregroundStyle(Color.wamuInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(caption).font(.footnote).foregroundStyle(Color.wamuMuted).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
+        .padding(16)
+        .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+        .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
     }
 
     private var myPerson: Person? { people.first(where: \.isMe) }
@@ -93,51 +183,6 @@ struct MeView: View {
 
     // MARK: Sections
 
-    private func header(household: Household) -> some View {
-        HStack(spacing: 12) {
-            Button { showProfile = true } label: {
-                PersonAvatar(name: session.myName, photo: myPerson?.avatarData, color: household.colors.mine,
-                             softColor: household.colors.mineSoft, size: 48)
-            }
-            .accessibilityLabel("Your profile")
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(greeting), \(session.greetingName)")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(Color.wamuMuted)
-                Text("Your money")
-                    .font(WamuFont.display(26, weight: .heavy))
-                    .foregroundStyle(Color.wamuInk)
-            }
-            Spacer()
-            CircleIconButton(symbol: "bell", label: "Alerts, \(alerts.count)", badge: !alerts.isEmpty) { showAlerts = true }
-            CircleIconButton(symbol: "gearshape", label: "Settings") { showSettings = true }
-        }
-        .padding(.top, 4)
-    }
-
-    private func moneyCard(summary: PersonalSummary, household: Household, accountCount: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Just yours · \(accountCount) \(accountCount == 1 ? "account" : "accounts")")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.wamuMuted)
-            Text(money(summary.total))
-                .font(.system(size: 40, weight: .heavy).monospacedDigit())
-                .foregroundStyle(Color.wamuInk)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
-                .contentTransition(.numericText())
-            HStack(spacing: 10) {
-                StatTileSmall(title: "Safe to spend", value: money(summary.safeToSpend),
-                              caption: summary.nextPayday.map { "until payday, \(DayFormat.weekdayShort($0))" } ?? "after upcoming bills",
-                              titleColor: .wamuMuted, background: .wamuCream)
-                StatTileSmall(title: "You spent", value: money(summary.spentThisMonth),
-                              caption: "in \(Date.now.formatted(.dateTime.month(.wide))) so far",
-                              titleColor: household.colors.mine, background: household.colors.mineSoft)
-            }
-        }
-        .wamuCard(padding: 18)
-    }
-
     private func forecastRow(_ line: PersonalSummary.ForecastLine) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: line.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle")
@@ -154,7 +199,7 @@ struct MeView: View {
     private var alertsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Alerts").font(.headline).foregroundStyle(Color.wamuInk)
+                Text("Alerts").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.wamuInk)
                 Spacer()
                 Button("See all") { showAlerts = true }
                     .font(.subheadline.weight(.semibold))
@@ -184,7 +229,7 @@ struct MeView: View {
     private func accountsSection(_ mine: [BankAccount]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Your accounts").font(.headline).foregroundStyle(Color.wamuInk)
+                Text("Your accounts").font(.system(size: 22, weight: .bold)).foregroundStyle(Color.wamuInk)
                 Spacer()
                 Button(hideAmounts ? "Show amounts" : "Hide amounts") {
                     withAnimation { hideAmounts.toggle() }
@@ -205,9 +250,8 @@ struct MeView: View {
                     PersonalAccountRow(account: account, amount: money(account.signedBalance))
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
             Button { showAllAccounts = true } label: {
                 Text("See all household accounts")
                     .font(.subheadline.weight(.semibold))
@@ -310,22 +354,22 @@ private struct PersonalAccountRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 38, height: 38)
-                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(account.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wamuInk)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color(hex: 0x3D4650))
+                .frame(width: 44, height: 44)
+                .background(Color.wamuSection, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Color.wamuInk)
                 Text([account.institution, account.mask.map { "••\($0)" }].compactMap { $0 }.joined(separator: " "))
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(Color.wamuMuted)
             }
             Spacer()
             Text(amount)
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font(.system(size: 17, weight: .bold).monospacedDigit())
                 .foregroundStyle(account.signedBalance < 0 ? Color.wamuRed : Color.wamuInk)
         }
-        .frame(minHeight: 64)
+        .frame(minHeight: 72)
         .accessibilityElement(children: .combine)
     }
 
