@@ -39,7 +39,7 @@ struct MeView: View {
                 }
             }
             .background(Color.wamuCream.ignoresSafeArea())
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(live: true) }
             .navigationDestination(for: String.self) { id in
                 ThreadView(transactionId: id)
             }
@@ -124,6 +124,19 @@ struct MeView: View {
             }
             .font(.system(size: 17, weight: .medium))
             .padding(.top, 8)
+            if session.mode == .live {
+                HStack(spacing: 6) {
+                    if model.isSyncing {
+                        ProgressView().controlSize(.mini)
+                        Text("Updating from your bank…")
+                    } else if let last = session.lastSyncAt {
+                        Text("Updated \(last, style: .relative) ago · pull down to refresh")
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(Color.wamuMuted)
+                .padding(.top, 4)
+            }
             HStack(spacing: 12) {
                 Button { showAllAccounts = true } label: {
                     Label("Accounts", systemImage: "building.columns")
@@ -147,7 +160,7 @@ struct MeView: View {
         .padding(.top, 8)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.wamuCream.padding(.top, -500))
+        .background(Color.wamuCream)
     }
 
     private func statCard(_ title: String, _ value: String, _ caption: String) -> some View {
@@ -562,6 +575,7 @@ struct AlertsSheet: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(Color.wamuCream)
+            .refreshable { await model.refresh(live: true) }
             .navigationTitle("Alerts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

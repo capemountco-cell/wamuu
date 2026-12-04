@@ -145,7 +145,10 @@ type PlaidTxn = {
   personal_finance_category?: { primary?: string; detailed?: string } | null;
 };
 
-type Item = { id: string; household_id: string; member_id: string; access_token: string; institution: string | null; sync_cursor: string | null };
+type Item = { id: string; household_id: string; member_id: string; access_token: string; institution: string | null; sync_cursor: string | null; webhook_set?: boolean };
+
+const ITEM_COLUMNS = "id,household_id,member_id,access_token,institution,sync_cursor,webhook_set";
+const WEBHOOK_URL = `${(Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "")}/functions/v1/wamu-api/plaid/webhook`;
 
 async function upsertAccounts(item: Item, accounts: PlaidAccount[]) {
   if (accounts.length === 0) return;
@@ -170,8 +173,31 @@ async function upsertAccounts(item: Item, accounts: PlaidAccount[]) {
   if (error) throw new HttpError(500, error.message);
 }
 
-async function syncItem(item: Item) {
-  const accounts = await plaid<{ accounts: PlaidAccount[] }>("/accounts/get", { access_token: item.access_token });
+/// live: ask the bank for balances right now (/accounts/balance/get) and nudge Plaid to fetch new
+/// transactions; otherwise use the balances Plaid already has.
+async function syncItem(item: Item, live = false) {
+  if (!item.webhook_set && WEBHOOK_URL.startsWith("https://")) {
+    try {
+      await plaid("/item/webhook/update", { access_token: item.access_token, webhook: WEBHOOK_URL });
+      await db.from("wamu_items").update({ webhook_set: true }).eq("id", item.id);
+    } catch (e) {
+      console.error("webhook update", e);
+    }
+  }
+  if (live) {
+    // Not every bank or plan supports an on-demand pull; the sync below still runs.
+    await plaid("/transactions/refresh", { access_token: item.access_token }).catch((e) => console.error("transactions refresh", e));
+  }
+  let accounts: { accounts: PlaidAccount[] };
+  try {
+    accounts = live
+      ? await plaid<{ accounts: PlaidAccount[] }>("/accounts/balance/get", { access_token: item.access_token })
+      : await plaid<{ accounts: PlaidAccount[] }>("/accounts/get", { access_token: item.access_token });
+  } catch (e) {
+    if (!live) throw e;
+    console.error("live balance", e);
+    accounts = await plaid<{ accounts: PlaidAccount[] }>("/accounts/get", { access_token: item.access_token });
+  }
   await upsertAccounts(item, accounts.accounts);
   const known = new Set(accounts.accounts.map((a) => a.account_id));
 
@@ -293,6 +319,19 @@ async function route(req: Request): Promise<Response> {
     return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV, aiConfigured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
   }
 
+  // Plaid calls this when an item has new transactions. It carries no member token, so it only
+  // makes the server fetch from Plaid for that item; the request body itself is never stored.
+  if (method === "POST" && path === "/plaid/webhook") {
+    const itemId = typeof body.item_id === "string" ? body.item_id : "";
+    if (itemId) {
+      const { data: item } = await db.from("wamu_items").select(ITEM_COLUMNS).eq("plaid_item_id", itemId).maybeSingle();
+      if (item) {
+        await syncItem(item as Item).catch((e) => console.error("webhook sync", e));
+      }
+    }
+    return json({ ok: true });
+  }
+
   if (method === "POST" && path === "/register") {
     const name = String(body.name ?? "").trim().slice(0, 40);
     if (!name) throw new HttpError(400, "Name is required");
@@ -362,6 +401,7 @@ async function route(req: Request): Promise<Response> {
       country_codes: ["US"],
       language: "en",
       ...(redirect ? { redirect_uri: redirect } : {}),
+      ...(WEBHOOK_URL.startsWith("https://") ? { webhook: WEBHOOK_URL } : {}),
     });
     return json({ linkToken: data.link_token });
   }
@@ -399,15 +439,17 @@ async function route(req: Request): Promise<Response> {
   }
 
   if (method === "POST" && path === "/sync") {
-    const { data: items } = await db.from("wamu_items").select("id,household_id,member_id,access_token,institution,sync_cursor").eq("household_id", householdId);
+    const { data: items } = await db.from("wamu_items").select(ITEM_COLUMNS).eq("household_id", householdId);
+    const live = body.live === true;
     const errors: string[] = [];
-    for (const item of (items ?? []) as Item[]) {
+    await Promise.all(((items ?? []) as Item[]).map(async (item) => {
       try {
-        await syncItem(item);
+        await syncItem(item, live);
       } catch (e) {
-        errors.push(e instanceof Error ? e.message : String(e));
+        const message = e instanceof Error ? e.message : String(e);
+        errors.push(`${item.institution ?? "Your bank"}: ${message}`);
       }
-    }
+    }));
     const result = await feed(member, householdId, typeof body.since === "string" ? body.since : null);
     return json({ ...result, errors });
   }

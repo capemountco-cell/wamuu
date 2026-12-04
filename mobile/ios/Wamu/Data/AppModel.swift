@@ -197,7 +197,12 @@ final class AppModel {
 
     // MARK: - Sync
 
-    func refresh() async {
+    /// live: ask the banks for up-to-the-minute balances (pull to refresh, and opening the app when
+    /// the last live check is more than a few minutes old).
+    /// When the banks were last asked for live balances (kept in memory; each live check costs a Plaid call).
+    @ObservationIgnored private var lastLiveSync: Date?
+
+    func refresh(live: Bool = false) async {
         switch session.mode {
         case .live:
             guard !isSyncing else { return }
@@ -205,7 +210,14 @@ final class AppModel {
             defer { isSyncing = false }
             do {
                 await flushPendingMessages()
-                let feed = try await api.sync(since: session.syncCursor)
+                let wantLive = live || (lastLiveSync.map { Date.now.timeIntervalSince($0) > 5 * 60 } ?? true)
+                let feed = try await api.sync(since: session.syncCursor, live: wantLive)
+                if wantLive { lastLiveSync = .now }
+                if let problem = feed.errors?.first {
+                    errorMessage = problem.localizedCaseInsensitiveContains("login")
+                        ? "\(problem)\n\nOpen Settings and reconnect this bank to keep it up to date."
+                        : problem
+                }
                 if merge(feed: feed, notify: true) {
                     merge(feed: try await api.feed(since: nil), notify: false)
                 }
@@ -256,7 +268,8 @@ final class AppModel {
     func scheduleBackgroundRefresh() {
         guard session.mode == .live else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskId)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 60 * 60)
+        // iOS decides the real time; asking early lets it run as often as it allows.
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(request)
     }
 

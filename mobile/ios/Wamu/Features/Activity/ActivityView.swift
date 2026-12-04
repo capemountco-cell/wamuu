@@ -112,7 +112,7 @@ struct ActivityView: View {
             .scrollContentBackground(.hidden)
             .background(Color.wamuCream.ignoresSafeArea())
             .searchable(text: $search, prompt: "Search merchants or categories")
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(live: true) }
             .navigationTitle("Activity")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { id in

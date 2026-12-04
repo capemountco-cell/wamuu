@@ -128,7 +128,7 @@ struct BillsView: View {
                 .padding(Metrics.pagePadding)
             }
             .background(Color.wamuCream.ignoresSafeArea())
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(live: true) }
             .navigationTitle("Bills")
             .navigationDestination(for: String.self) { id in ThreadView(transactionId: id) }
         }

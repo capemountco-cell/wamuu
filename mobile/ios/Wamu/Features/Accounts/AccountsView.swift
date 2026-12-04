@@ -92,7 +92,7 @@ struct AccountsView: View {
                 .padding(Metrics.pagePadding)
             }
             .background(Color.wamuCream.ignoresSafeArea())
-            .refreshable { await model.refresh() }
+            .refreshable { await model.refresh(live: true) }
             .navigationTitle("Accounts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

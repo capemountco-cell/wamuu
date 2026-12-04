@@ -168,6 +168,8 @@ public struct FeedDTO: Codable, Sendable {
     public var transactions: [TransactionDTO]
     public var messages: [MessageDTO]
     public var serverTime: String
+    /// Banks that could not be refreshed on this sync, e.g. "Bank of America: login required".
+    public var errors: [String]?
 
     public init(household: HouseholdDTO? = nil, accounts: [AccountDTO], transactions: [TransactionDTO], messages: [MessageDTO], serverTime: String) {
         self.household = household
