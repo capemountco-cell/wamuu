@@ -502,6 +502,27 @@ struct AlertsSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                SilverCard {
+                    HStack {
+                        Text(alerts.isEmpty ? "Nothing needs you" : "Needs your attention")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(Color.wamuSilverText)
+                        Spacer()
+                        let urgent = alerts.filter(\.urgent).count
+                        if urgent > 0 {
+                            DarkChip(text: "\(urgent) URGENT", symbol: "exclamationmark.triangle.fill")
+                        }
+                    }
+                    Text(alerts.isEmpty ? "All clear" : "\(alerts.count) alert\(alerts.count == 1 ? "" : "s")")
+                        .font(.system(size: 40, weight: .bold))
+                        .tracking(-0.8)
+                    Text("Overdraft risks, odd charges and bills coming up. Swipe left to dismiss.")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.wamuSilverText)
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
                 if alerts.isEmpty {
                     EmptyStateView(symbol: "checkmark.seal.fill", title: "All clear", message: "We'll let you know about overdraft risks, odd charges and bills coming up.")
                         .listRowBackground(Color.clear)

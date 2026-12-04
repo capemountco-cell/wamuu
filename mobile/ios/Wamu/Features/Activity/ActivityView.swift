@@ -34,6 +34,13 @@ struct ActivityView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
+                    hero(household: household, flagged: flagged)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+
+                Section {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(ActivityFilter.allCases) { option in
@@ -107,6 +114,7 @@ struct ActivityView: View {
             .searchable(text: $search, prompt: "Search merchants or categories")
             .refreshable { await model.refresh() }
             .navigationTitle("Activity")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { id in
                 ThreadView(transactionId: id)
             }
@@ -158,6 +166,39 @@ struct ActivityView: View {
             guard matchesFilter else { return false }
             guard !query.isEmpty else { return true }
             return txn.merchant.lowercased().contains(query) || txn.category.lowercased().contains(query) || txn.rawName.lowercased().contains(query)
+        }
+    }
+
+    /// Silver top section: this month's spending and what still needs a look.
+    private func hero(household: Household, flagged: Set<String>) -> some View {
+        let calendar = Calendar.current
+        let thisMonth = txns.filter { calendar.isDate($0.date, equalTo: .now, toGranularity: .month) }
+        let spent = thisMonth.filter { $0.amount > 0 && $0.category != "Transfer" && $0.category != "Loan Payments" }.reduce(0) { $0 + $1.amount }
+        let toReview = txns.filter { !$0.reviewed }.count
+        return SilverCard {
+            HStack {
+                Text("Spent in \(Date.now.formatted(.dateTime.month(.wide)))")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Color.wamuSilverText)
+                Spacer()
+                DarkChip(text: session.jointEnabled ? "JOINT VIEW" : "PRIVATE", symbol: session.jointEnabled ? "person.2.fill" : "lock.fill")
+            }
+            Text(Money.format(spent))
+                .font(.system(size: 46, weight: .bold).monospacedDigit())
+                .tracking(-1)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            HStack(spacing: 10) {
+                Button { filter = .toReview } label: {
+                    Label("\(toReview) to review", systemImage: "checkmark.circle")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                Button { filter = .flagged } label: {
+                    Label("\(flagged.count) flagged", systemImage: "flag")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            .padding(.top, 6)
         }
     }
 }
