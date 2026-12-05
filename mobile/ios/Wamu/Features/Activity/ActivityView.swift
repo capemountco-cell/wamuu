@@ -34,23 +34,46 @@ struct ActivityView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
-                    hero(household: household, flagged: flagged)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                }
-
-                Section {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            EmberScreenLabel(symbol: "list.bullet", title: "Activity")
+                            Spacer()
+                        }
+                        EmberHeading(primary: Money.format(spentThisMonth), secondary: "spent", size: 38)
                         HStack(spacing: 8) {
-                            ForEach(ActivityFilter.allCases) { option in
-                                FilterChip(title: title(for: option, household: household), isSelected: filter == option) {
-                                    filter = option
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(Color.wamuDim)
+                            TextField("", text: $search, prompt: Text("Search merchants or categories").foregroundStyle(Color.wamuDim))
+                                .font(.system(size: 15))
+                                .foregroundStyle(Color.wamuInk)
+                                .autocorrectionDisabled()
+                                .submitLabel(.search)
+                            if !search.isEmpty {
+                                Button { search = "" } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.wamuDim)
                                 }
+                                .accessibilityLabel("Clear search")
                             }
                         }
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, 14)
+                        .frame(height: 42)
+                        .background(Color.wamuCard, in: Capsule())
+                        .overlay(Capsule().stroke(Color.wamuLine, lineWidth: 1))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(ActivityFilter.allCases.filter { session.jointEnabled || ($0 != .partner && $0 != .joint && $0 != .mine) }) { option in
+                                    EmberFilterButton(title: option == .partner ? household.partnerName : option.rawValue,
+                                                      count: count(for: option, flagged: flagged),
+                                                      isSelected: filter == option) {
+                                        filter = option
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 1)
+                            .padding(.vertical, 1)
+                        }
                     }
+                    .padding(.top, 8)
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -67,8 +90,10 @@ struct ActivityView: View {
                     Section {
                         ForEach(items) { txn in
                             NavigationLink(value: txn.id) {
-                                TransactionRow(txn: txn, household: household, isFlagged: flagged.contains(txn.id))
+                                TransactionRow(txn: txn, household: household, isFlagged: flagged.contains(txn.id), showOwner: session.jointEnabled)
                             }
+                            .listRowBackground(Color.wamuCard)
+                            .listRowSeparatorTint(Color.wamuLine)
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 Button {
                                     path.append(txn.id)
@@ -96,36 +121,35 @@ struct ActivityView: View {
                         }
                     } header: {
                         HStack {
-                            Text(DayFormat.header(day))
+                            Text(day > Date.now ? "upcoming" : (items.allSatisfy(\.pending) ? "pending" : DayFormat.header(day)))
                             Spacer()
                             let spent = items.filter { $0.amount > 0 && $0.category != "Transfer" }.reduce(0) { $0 + $1.amount }
                             if spent > 0 {
                                 Text(Money.format(spent))
                             }
                         }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.wamuMuted)
+                        .font(WamuFont.mono(12, weight: .medium))
+                        .foregroundStyle(Color.wamuDim)
+                        .textCase(.lowercase)
                     }
                 }
             }
-            .listStyle(.plain)
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Color.wamuCream.ignoresSafeArea())
-            .searchable(text: $search, prompt: "Search merchants or categories")
             .refreshable { await model.refresh(live: true) }
-            .navigationTitle("Activity")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 ThreadView(transactionId: id)
             }
             .safeAreaInset(edge: .bottom) {
                 if txns.contains(where: { !$0.reviewed }) && filter == .all {
-                    Text("Swipe right to discuss · swipe left to mark reviewed")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.wamuMuted)
-                        .padding(.vertical, 6)
+                    Text("swipe right to discuss · left to mark reviewed")
+                        .font(WamuFont.mono(11))
+                        .foregroundStyle(Color.wamuDim)
+                        .padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial)
+                        .background(Color.wamuCream.opacity(0.92))
                 }
             }
         }
@@ -140,14 +164,20 @@ struct ActivityView: View {
         }
     }
 
-    private func title(for option: ActivityFilter, household: Household) -> String {
+    private func count(for option: ActivityFilter, flagged: Set<String>) -> Int? {
         switch option {
-        case .partner: return household.partnerName
-        case .toReview:
-            let count = txns.filter { !$0.reviewed }.count
-            return count > 0 ? "To review · \(count)" : "To review"
-        default: return option.rawValue
+        case .toReview: return txns.filter { !$0.reviewed }.count
+        case .flagged: return flagged.count
+        case .threads: return txns.filter { $0.messageCount > 0 }.count
+        default: return nil
         }
+    }
+
+    private var spentThisMonth: Double {
+        let calendar = Calendar.current
+        return txns.filter { calendar.isDate($0.date, equalTo: .now, toGranularity: .month) }
+            .filter { $0.amount > 0 && $0.category != "Transfer" && $0.category != "Loan Payments" }
+            .reduce(0) { $0 + $1.amount }
     }
 
     private func filtered(household: Household, flagged: Set<String>) -> [Txn] {
@@ -166,40 +196,6 @@ struct ActivityView: View {
             guard matchesFilter else { return false }
             guard !query.isEmpty else { return true }
             return txn.merchant.lowercased().contains(query) || txn.category.lowercased().contains(query) || txn.rawName.lowercased().contains(query)
-        }
-    }
-
-    /// Silver top section: this month's spending and what still needs a look.
-    private func hero(household: Household, flagged: Set<String>) -> some View {
-        let calendar = Calendar.current
-        let thisMonth = txns.filter { calendar.isDate($0.date, equalTo: .now, toGranularity: .month) }
-        let spent = thisMonth.filter { $0.amount > 0 && $0.category != "Transfer" && $0.category != "Loan Payments" }.reduce(0) { $0 + $1.amount }
-        let toReview = txns.filter { !$0.reviewed }.count
-        return SilverCard {
-            HStack {
-                Text("Spent in \(Date.now.formatted(.dateTime.month(.wide)))")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Color.wamuSilverText)
-                Spacer()
-                DarkChip(text: session.jointEnabled ? "JOINT VIEW" : "PRIVATE", symbol: session.jointEnabled ? "person.2.fill" : "lock.fill")
-            }
-            Text(Money.format(spent))
-                .font(.system(size: 46, weight: .semibold).monospacedDigit())
-                .gradientText()
-                .tracking(-1)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            HStack(spacing: 10) {
-                Button { filter = .toReview } label: {
-                    Label("\(toReview) to review", systemImage: "checkmark.circle")
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                Button { filter = .flagged } label: {
-                    Label("\(flagged.count) flagged", systemImage: "flag")
-                }
-                .buttonStyle(SecondaryButtonStyle())
-            }
-            .padding(.top, 6)
         }
     }
 }

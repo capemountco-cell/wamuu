@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 @main
@@ -81,6 +82,9 @@ struct RootView: View {
 }
 
 enum AppTab: Hashable {
+    case overview
+    case accounts
+    case alerts
     case me
     case together
     case activity
@@ -95,34 +99,28 @@ struct TransactionLink: Identifiable, Hashable {
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
-    @State private var tab: AppTab = .me
+    @State private var tab: AppTab = .overview
     @State private var deepLink: TransactionLink?
     @AppStorage("wamu.askedNotifications") private var askedNotifications = false
+    @Query(filter: #Predicate<StoredAlert> { $0.isDismissed == false }) private var openAlerts: [StoredAlert]
 
     var body: some View {
         TabView(selection: $tab) {
-            MeView(selectTab: { tab = $0 })
-                .tabItem { Label("Me", systemImage: "person.crop.circle") }
-                .tag(AppTab.me)
-            if session.jointEnabled {
-                TogetherView()
-                    .tabItem { Label("Together", systemImage: "person.2") }
-                    .tag(AppTab.together)
-            }
+            OverviewView(selectTab: { tab = $0 })
+                .tabItem { Label("Overview", systemImage: "square.grid.2x2") }
+                .tag(AppTab.overview)
             ActivityView()
-                .tabItem { Label("Activity", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label("Activity", systemImage: "list.bullet") }
                 .tag(AppTab.activity)
-            BillsView()
-                .tabItem { Label("Bills", systemImage: "calendar") }
-                .tag(AppTab.bills)
-            InsightsView()
-                .tabItem { Label("Insights", systemImage: "chart.pie") }
-                .tag(AppTab.insights)
+            AccountsTab()
+                .tabItem { Label("Accounts", systemImage: "building.columns") }
+                .tag(AppTab.accounts)
+            AlertsTab()
+                .tabItem { Label("Alerts", systemImage: "bell") }
+                .tag(AppTab.alerts)
+                .badge(openAlerts.count)
         }
         .tint(.wamuInk)
-        .onChange(of: session.jointEnabled) { _, on in
-            if !on, tab == .together { tab = .me }
-        }
         .sheet(item: $deepLink) { link in
             NavigationStack {
                 ThreadView(transactionId: link.id)
