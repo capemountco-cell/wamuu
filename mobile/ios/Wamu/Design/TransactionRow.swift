@@ -93,58 +93,64 @@ struct TransactionRow: View {
     var txn: Txn
     var household: Household
     var isFlagged = false
+    var showOwner = true
 
     var body: some View {
         let owner = household.ownership(txn)
-        HStack(spacing: 12) {
-            CategoryIcon(category: txn.category, ownerColor: household.color(owner))
-            VStack(alignment: .leading, spacing: 3) {
+        let isIncome = txn.amount < 0
+        HStack(spacing: 14) {
+            GlowDot(color: EmberPalette.color(for: txn.category), size: 9)
+                .frame(width: 14)
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(txn.merchant)
-                        .font(.body.weight(.semibold))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(Color.wamuInk)
                         .lineLimit(1)
                     if isFlagged {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(Color.wamuRed)
+                        Circle()
+                            .fill(EmberPalette.red)
+                            .frame(width: 6, height: 6)
                             .accessibilityLabel("Flagged")
                     }
                 }
-                HStack(spacing: 4) {
-                    Text(txn.category)
-                    Text("·")
-                    Text(household.label(owner))
-                    if txn.pending {
-                        Text("· Pending")
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(Color.wamuMuted)
-                .lineLimit(1)
+                Text(subline(owner: owner))
+                    .font(WamuFont.mono(12))
+                    .foregroundStyle(Color.wamuDim)
+                    .lineLimit(1)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
-                AmountText(amount: txn.amount, size: 16)
+                Text(Money.formatSigned(transactionAmount: txn.amount))
+                    .font(WamuFont.mono(15, weight: .medium))
+                    .foregroundStyle(isIncome ? EmberPalette.green : Color.wamuInk)
+                    .lineLimit(1)
                 HStack(spacing: 6) {
                     if txn.messageCount > 0 {
                         Label("\(txn.messageCount)", systemImage: txn.unreadCount > 0 ? "bubble.left.fill" : "bubble.left")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(txn.unreadCount > 0 ? Color.wamuRed : Color.wamuMuted)
+                            .font(WamuFont.mono(11, weight: .medium))
+                            .foregroundStyle(txn.unreadCount > 0 ? EmberPalette.red : Color.wamuDim)
                             .labelStyle(.titleAndIcon)
                     }
                     if txn.reviewed {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.caption)
-                            .foregroundStyle(Color.wamuGreen)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(EmberPalette.green)
                             .accessibilityLabel("Reviewed")
                     }
                 }
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    private func subline(owner: Ownership) -> String {
+        var parts = [txn.category]
+        if showOwner { parts.append(household.label(owner)) }
+        if txn.pending { parts.append("pending") }
+        return parts.joined(separator: " · ")
     }
 }
