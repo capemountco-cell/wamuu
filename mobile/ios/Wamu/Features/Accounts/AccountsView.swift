@@ -165,7 +165,7 @@ struct AccountRow: View {
                 Circle()
                     .fill(household.color(owner))
                     .frame(width: 16, height: 16)
-                    .overlay(Circle().stroke(.white, lineWidth: 2))
+                    .overlay(Circle().stroke(Color.wamuCream, lineWidth: 2))
                     .offset(x: 3, y: 3)
             }
             VStack(alignment: .leading, spacing: 3) {

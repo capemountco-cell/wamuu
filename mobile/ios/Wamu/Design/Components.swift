@@ -13,7 +13,7 @@ struct AvatarView: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color, in: Circle())
-            .overlay(Circle().stroke(Color.white, lineWidth: size > 30 ? 2 : 1))
+            .overlay(Circle().stroke(Color.wamuCream, lineWidth: size > 30 ? 2 : 1))
             .accessibilityLabel(name)
     }
 
@@ -78,7 +78,7 @@ struct CategoryIcon: View {
                 Circle()
                     .fill(ownerColor)
                     .frame(width: size * 0.36, height: size * 0.36)
-                    .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                    .overlay(Circle().stroke(Color.wamuCream, lineWidth: 2))
                     .offset(x: 4, y: 4)
             }
         }
@@ -139,7 +139,7 @@ struct FilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline)
-                .foregroundStyle(isSelected ? Color.white : Color.wamuInk)
+                .foregroundStyle(isSelected ? Color.wamuCream : Color.wamuInk)
                 .padding(.horizontal, 16)
                 .frame(minHeight: Metrics.minTouch)
                 .background(isSelected ? Color.wamuInk : Color.wamuCard, in: Capsule())
