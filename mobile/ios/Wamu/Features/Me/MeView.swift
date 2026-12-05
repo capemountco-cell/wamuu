@@ -98,13 +98,18 @@ struct MeView: View {
                 CircleIconButton(symbol: "bell", label: "Alerts, \(alerts.count)", badge: !alerts.isEmpty) { showAlerts = true }
                 CircleIconButton(symbol: "gearshape", label: "Settings") { showSettings = true }
             }
+            (Text(Date.now.formatted(.dateTime.month(.wide))).foregroundStyle(Color.wamuInk)
+                + Text(" " + Date.now.formatted(.dateTime.year())).foregroundStyle(Color.wamuDim))
+                .font(.system(size: 36, weight: .medium))
+                .tracking(-1)
+                .padding(.top, 22)
             HStack(spacing: 8) {
                 Text("\(greeting), \(session.greetingName)")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(Color.wamuSilverText)
                 DarkChip(text: "PRIVATE", symbol: "lock.fill")
             }
-            .padding(.top, 26)
+            .padding(.top, 14)
             Text(money(summary.total))
                 .font(.system(size: 52, weight: .semibold).monospacedDigit())
                 .tracking(-1.6)
@@ -165,17 +170,16 @@ struct MeView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.subheadline).foregroundStyle(Color.wamuMuted)
             Text(value)
-                .font(.system(size: 26, weight: .bold).monospacedDigit())
+                .font(.system(size: 26, weight: .semibold).monospacedDigit())
                 .foregroundStyle(Color.wamuInk)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(caption).font(.footnote).foregroundStyle(Color.wamuMuted).lineLimit(2)
+            Text(caption).font(WamuFont.mono(11.5)).foregroundStyle(Color.wamuSilverText).lineLimit(2)
         }
         .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
         .padding(16)
         .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
-        .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
+        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
     }
 
     private var myPerson: Person? { people.first(where: \.isMe) }
@@ -271,7 +275,7 @@ struct MeView: View {
             }
             .padding(.horizontal, 18)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
             Button { showAllAccounts = true } label: {
                 Text("See all household accounts")
                     .font(.subheadline.weight(.semibold))
@@ -447,7 +451,7 @@ struct CircleIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.wamuNavy)
+                .foregroundStyle(Color.wamuInk)
                 .frame(width: Metrics.minTouch, height: Metrics.minTouch)
                 .background(Color.wamuCard, in: Circle())
                 .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1))
@@ -600,7 +604,7 @@ struct ConnectBankCard: View {
                 Task { await model.linkBank() }
             } label: {
                 if model.isLinking {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Color.wamuCream)
                 } else {
                     Label("Connect with Plaid", systemImage: "lock.fill")
                 }

@@ -32,7 +32,7 @@ struct TogetherView: View {
                         list(rows: rows.filter(matches), household: household)
                             .padding(.horizontal, 18)
                             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
+                            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 18)

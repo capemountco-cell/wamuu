@@ -15,8 +15,8 @@ struct WamuApp: App {
 
     /// Flat bars: the page color behind them, no hairline shadow, light spaced titles.
     private static func styleSystemBars() {
-        let ink = UIColor(red: 0x1F / 255, green: 0x23 / 255, blue: 0x28 / 255, alpha: 1)
-        let page = UIColor.white
+        let ink = UIColor(red: 0xF4 / 255, green: 0xF4 / 255, blue: 0xF5 / 255, alpha: 1)
+        let page = UIColor(red: 0x0E / 255, green: 0x0E / 255, blue: 0x10 / 255, alpha: 1)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = page
@@ -29,8 +29,8 @@ struct WamuApp: App {
 
         let tab = UITabBarAppearance()
         tab.configureWithOpaqueBackground()
-        tab.backgroundColor = .white
-        tab.shadowColor = UIColor(red: 0xE6 / 255, green: 0xE9 / 255, blue: 0xED / 255, alpha: 1)
+        tab.backgroundColor = page
+        tab.shadowColor = UIColor(red: 0x23 / 255, green: 0x23 / 255, blue: 0x27 / 255, alpha: 1)
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
     }
@@ -42,6 +42,7 @@ struct WamuApp: App {
                 .environment(session)
                 .modelContainer(model.container)
                 .tint(.wamuInk)
+                .preferredColorScheme(.dark)
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { [model] in
             await model.backgroundRefresh()

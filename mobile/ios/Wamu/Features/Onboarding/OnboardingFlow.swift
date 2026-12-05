@@ -75,7 +75,7 @@ struct OnboardingFlow: View {
                 Task { await startLive() }
             } label: {
                 if isWorking {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Color.wamuCream)
                 } else {
                     Text(isJoining ? "Join household" : "Create household")
                 }
@@ -158,8 +158,8 @@ private struct FeatureLine: View {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 38, height: 38)
-                .background(Color.white, in: Circle())
-                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1.5))
+                .background(Color.wamuCard, in: Circle())
+                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1))
             Text(text)
                 .font(.body.weight(.medium))
         }
@@ -229,7 +229,7 @@ private struct ChoiceCard: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(isSelected ? .white : Color.wamuInk)
+                    .foregroundStyle(isSelected ? Color.wamuCream : Color.wamuInk)
                     .frame(width: 44, height: 44)
                     .background(isSelected ? Color.wamuInk : Color.wamuSection, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
@@ -243,7 +243,7 @@ private struct ChoiceCard: View {
             }
             .padding(16)
             .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
             .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(isSelected ? Color.wamuInk : Color.wamuLine, lineWidth: isSelected ? 1.5 : 1))
         }
         .buttonStyle(.plain)
