@@ -124,18 +124,16 @@ struct MeView: View {
             }
             .font(.system(size: 17, weight: .medium))
             .padding(.top, 8)
-            if session.mode == .live {
+            // Only while a sync runs; the line disappears once it is done.
+            if session.mode == .live && model.isSyncing {
                 HStack(spacing: 6) {
-                    if model.isSyncing {
-                        ProgressView().controlSize(.mini)
-                        Text("Updating from your bank…")
-                    } else if let last = session.lastSyncAt {
-                        Text("Updated \(last, style: .relative) ago · pull down to refresh")
-                    }
+                    ProgressView().controlSize(.mini)
+                    Text("Updating from your bank…")
                 }
                 .font(.footnote)
                 .foregroundStyle(Color.wamuMuted)
                 .padding(.top, 4)
+                .transition(.opacity)
             }
             HStack(spacing: 12) {
                 Button { showAllAccounts = true } label: {
