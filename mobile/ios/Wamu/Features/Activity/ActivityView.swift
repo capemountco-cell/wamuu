@@ -42,6 +42,8 @@ struct AccountLedger {
             let later = posted.filter { $0.date >= dayEnd }.reduce(0) { $0 + $1.amount }
             history.append(account.currentBalance + later)
         }
+        // End the chart on the live balance the card shows, not the ledger balance.
+        if !history.isEmpty { history[history.count - 1] = account.signedBalance }
     }
 }
 
@@ -383,7 +385,8 @@ private struct BalanceCard: View {
     }
 
     private var balance: Double {
-        if let account { return account.currentBalance }
+        // The live balance your bank shows: available funds, with pending charges already taken out.
+        if let account { return account.signedBalance }
         return cash.reduce(0) { $0 + $1.signedBalance }
     }
 
