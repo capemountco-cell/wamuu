@@ -52,15 +52,19 @@ uploaded as the `WAMU-ipa` artifact. Install it with Sideloadly, which signs it 
 
 ## Screens
 
-The look is graphite and silver. Colour only ever signals something: sage = fine or money in, bronze = worth a look,
-oxblood = act now. People are told apart by name and initials, not colour.
+The look is playful and light: a white page, white cards with soft shadows, big tight headings and chunky
+two-tone illustrated icons (`Design/FlatIcon.swift`), which are where the colour lives. Signals show as text or a
+small dot: green = fine or money in, amber = worth a look, red = act now. Screens rise in, the coin bobs, the
+balance line draws itself and calendar tiles pop in; all of it respects Reduce Motion where it loops.
 
-- **Home**: safe to spend until the next paycheck, a 14-day checking forecast (thin days in bronze), the one alert that
-  most needs a look, spending this month and bills left. Tap the big number to hide amounts. Accounts and Settings open
-  from the two buttons at the top right; alerts and insights open from their cards.
-- **Activity**: every transaction, with Everyone / you / your partner when the joint view is on, search, and a filter
+- **Activity** (opens first; the big dark button in the middle of the tab bar): the account's balance now, what's
+  pending, a two-week balance line and safe to spend, then every transaction with the balance it left behind. Pick
+  one cash account or all of them; with all of them, filter by Everyone / you / your partner. Search and a filter
   menu (to review, flagged, with notes). Swipe right to add a note, left to mark reviewed.
-- **Plan**: this month's bills on a calendar with paydays and tight days marked, what's next, and price increases.
+- **Today** (left): the date, one sentence on what matters, safe to spend, up to three Important alerts with an
+  action each, and the rest under Good to know. Accounts and Settings open from the top right.
+- **Plan** (right): this month's bills as icon tiles on a calendar, paydays and tight days marked, what's next and
+  price increases.
 - **Settings**: notifications for your own activity, your partner's activity, money alerts and notes; and **Splitting**.
 
 Splitting is **off** by default: shared money is simply joint. Turning it on (Settings, Shared money, with the joint

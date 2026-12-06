@@ -14,18 +14,16 @@ struct WamuApp: App {
         Self.styleSystemBars()
     }
 
-    /// Flat silver bars: the page color behind them, no hairline shadow, graphite titles.
+    /// Flat white bars: the page color behind them, no hairline shadow, bold near-black titles.
     private static func styleSystemBars() {
-        let ink = UIColor(red: 0x16 / 255, green: 0x17 / 255, blue: 0x1A / 255, alpha: 1)
-        let page = UIColor(red: 0xF3 / 255, green: 0xF3 / 255, blue: 0xF4 / 255, alpha: 1)
+        let ink = UIColor(red: 0x1A / 255, green: 0x1B / 255, blue: 0x1F / 255, alpha: 1)
+        let page = UIColor(red: 0xFB / 255, green: 0xFB / 255, blue: 0xFC / 255, alpha: 1)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = page
         nav.shadowColor = .clear
         nav.titleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
-        let serif = UIFont.systemFont(ofSize: 34, weight: .regular).fontDescriptor.withDesign(.serif)
-            .map { UIFont(descriptor: $0, size: 34) } ?? UIFont.systemFont(ofSize: 34)
-        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: serif]
+        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 34, weight: .bold), .kern: -1]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
@@ -107,7 +105,7 @@ struct TransactionLink: Identifiable, Hashable {
 struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
-    @State private var tab: AppTab = .home
+    @State private var tab: AppTab = .activity
     /// Tabs that have pushed a screen (a transaction, say); the bar steps aside for them.
     @State private var pushedTabs: Set<AppTab> = []
     @State private var deepLink: TransactionLink?
@@ -199,57 +197,91 @@ private struct NavigationDepthReporter: ViewModifier {
     }
 }
 
-/// The dark floating capsule at the bottom: Home, Activity, Plan. The selected tab is polished silver.
+/// The bottom bar: Today on the left, Plan on the right, and Activity as the big dark button
+/// in the middle (the tab the app opens on).
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
     var alertCount: Int
 
     /// Space screens leave at the bottom so their last row clears the bar.
-    static let reservedHeight: CGFloat = 84
-
-    private struct Item {
-        var tab: AppTab
-        var title: String
-        var symbol: String
-    }
-
-    private let items: [Item] = [
-        Item(tab: .home, title: "Home", symbol: "house"),
-        Item(tab: .activity, title: "Activity", symbol: "list.bullet"),
-        Item(tab: .plan, title: "Plan", symbol: "calendar"),
-    ]
+    static let reservedHeight: CGFloat = 92
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(items, id: \.title) { item in
-                let isOn = selection == item.tab
-                Button {
-                    withAnimation(.snappy) { selection = item.tab }
-                } label: {
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundStyle(isOn ? Color(hex: 0x16171A) : Color(hex: 0xB4B5BA))
-                        .frame(width: 64, height: 48)
-                        .background {
-                            if isOn {
-                                Capsule().fill(WamuGradient.silver)
-                            }
-                        }
-                        .overlay(alignment: .topTrailing) {
-                            if item.tab == .home, alertCount > 0, !isOn {
-                                Circle().fill(Color.wamuGoldDot).frame(width: 7, height: 7).offset(x: -16, y: 10)
-                            }
-                        }
-                        .contentShape(Capsule())
+        HStack(alignment: .center) {
+            sideButton(.home, title: "Today", symbol: "house")
+                .overlay(alignment: .topTrailing) {
+                    if alertCount > 0, selection != .home {
+                        Circle().fill(Color.wamuGoldDot).frame(width: 8, height: 8).offset(x: -14, y: 8)
+                            .accessibilityHidden(true)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(item.title)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+            Spacer()
+            Button {
+                withAnimation(.snappy) { selection = .activity }
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(Color.wamuNavy)
+                        .frame(width: 64, height: 64)
+                        .shadow(color: Color.wamuNavy.opacity(0.3), radius: 10, y: 8)
+                    ActivityGlyph()
+                        .stroke(.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                        .frame(width: 26, height: 16)
+                        .offset(x: -2)
+                    Circle().fill(FlatIcon.Ink.butter).frame(width: 7, height: 7).offset(x: 11, y: -1)
+                }
+                .scaleEffect(selection == .activity ? 1 : 0.92)
+                .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .offset(y: -10)
+            .accessibilityLabel("Activity")
+            .accessibilityAddTraits(selection == .activity ? .isSelected : [])
+            Spacer()
+            sideButton(.plan, title: "Plan", symbol: "calendar")
         }
-        .padding(6)
-        .background(Color(hex: 0x16171A).opacity(0.94), in: Capsule())
-        .shadow(color: .black.opacity(0.22), radius: 15, y: 12)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 36)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+        .background(alignment: .bottom) {
+            LinearGradient(colors: [Color.wamuCream.opacity(0), Color.wamuCream], startPoint: .top, endPoint: .center)
+                .frame(height: 120)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func sideButton(_ tab: AppTab, title: String, symbol: String) -> some View {
+        let isOn = selection == tab
+        return Button {
+            withAnimation(.snappy) { selection = tab }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(isOn ? Color.wamuInk : Color.wamuDim)
+                .frame(width: 64, height: 44)
+                .background(isOn ? Color(hex: 0xEEF0F3) : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// The wavy line on the Activity button.
+struct ActivityGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY + h * 0.75))
+            path.addCurve(to: CGPoint(x: rect.minX + w * 0.5, y: rect.minY + h * 0.45),
+                          control1: CGPoint(x: rect.minX + w * 0.2, y: rect.minY - h * 0.1),
+                          control2: CGPoint(x: rect.minX + w * 0.3, y: rect.minY + h * 1.1))
+            path.addCurve(to: CGPoint(x: rect.minX + w * 0.85, y: rect.minY + h * 0.45),
+                          control1: CGPoint(x: rect.minX + w * 0.65, y: rect.minY - h * 0.1),
+                          control2: CGPoint(x: rect.minX + w * 0.75, y: rect.minY + h * 0.2))
+        }
     }
 }

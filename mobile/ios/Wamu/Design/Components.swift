@@ -61,28 +61,22 @@ struct PersonAvatar: View {
     }
 }
 
-/// Category glyph in a soft silver tile. `ownerColor` is accepted for older call sites but no
-/// longer drawn: who paid is written out in words.
+/// A category's flat illustration on its soft tile. `ownerColor` is accepted for older call
+/// sites but not drawn: who paid is written out in words.
 struct CategoryIcon: View {
     var category: String
     var ownerColor: Color?
     var size: CGFloat = 40
 
     var body: some View {
-        Image(systemName: Categories.symbol(for: category))
-            .symbolVariant(.none)
-            .font(.system(size: size * 0.38, weight: .medium))
-            .foregroundStyle(CategoryPalette.color(for: category))
-            .frame(width: size, height: size)
-            .background(Color(hex: 0xEDEDEF), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
-            .accessibilityHidden(true)
+        FlatIconTile(kind: FlatIcon.kind(for: category), size: size)
     }
 }
 
-/// Categories are graphite; only money coming in gets the sage signal.
+/// Category colours for charts and tags, matching the icons.
 enum CategoryPalette {
     static func color(for category: String) -> Color {
-        category == "Income" ? Color.wamuGreen : Color(hex: 0x3A3B40)
+        EmberPalette.color(for: category)
     }
 }
 
@@ -146,7 +140,7 @@ struct WamuSegmented<Value: Hashable>: View {
                         .font(.subheadline.weight(isOn ? .semibold : .regular))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundStyle(isOn ? Color.wamuInk : Color(hex: 0x3A3B40))
+                        .foregroundStyle(isOn ? Color.wamuInk : Color(hex: 0x55565C))
                         .frame(maxWidth: .infinity, minHeight: 38)
                         .background(isOn ? Color.white : Color.clear, in: Capsule())
                         .shadow(color: .black.opacity(isOn ? 0.08 : 0), radius: 2, y: 1)

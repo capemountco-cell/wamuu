@@ -62,7 +62,7 @@ struct ThreadView: View {
                                               isMine: message.authorId == session.myId,
                                               authorName: model.name(forPerson: message.authorId),
                                               photo: people.first { $0.id == message.authorId }?.avatarData,
-                                              color: household.color(message.authorId == session.myId ? .mine : .partner),
+                                              color: message.authorId == session.myId ? Color.wamuBlue : household.color(.partner),
                                               softColor: household.softColor(message.authorId == session.myId ? .mine : .partner))
                                     .id(message.id)
                             }
@@ -130,7 +130,7 @@ struct ThreadView: View {
                 .foregroundStyle(Color.wamuInk)
                 .multilineTextAlignment(.center)
             Text(Money.formatSigned(transactionAmount: txn.amount))
-                .font(WamuFont.serif(44))
+                .font(WamuFont.hero(44))
                 .foregroundStyle(txn.amount < 0 ? Color.wamuGreen : Color.wamuInk)
             HStack(spacing: 8) {
                 Tag(text: txn.category, color: CategoryPalette.color(for: txn.category))
@@ -292,7 +292,7 @@ struct MessageBubble: View {
                     .foregroundStyle(isMine ? .white : Color.wamuInk)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
-                    .background(isMine ? color : Color.wamuCard,
+                    .background(isMine ? color : Color(hex: 0xF2F3F6),
                                 in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: isMine ? 18 : 4,
                                                            bottomTrailingRadius: isMine ? 4 : 18, topTrailingRadius: 18, style: .continuous))
                 if message.isPendingUpload {

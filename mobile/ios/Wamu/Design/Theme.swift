@@ -15,59 +15,59 @@ extension Color {
         self.init(hex: UInt32(digits, radix: 16) ?? 0x111827)
     }
 
-    // Graphite & silver: a brushed-silver page, frosted white cards and graphite ink.
-    // Colour is only ever a signal, shown as a small dot or as text, never as a filled card:
-    // sage = fine or money in, bronze = worth a look, oxblood = act now.
-    /// Page background (the top of the silver gradient).
-    static let wamuCream = Color(hex: 0xF3F3F4)
+    // Playful light: a white page with a faint sky wash at the top, white cards with soft
+    // shadows and near-black ink. Colour lives in the flat illustrated icons (`FlatIcon`).
+    // Signals appear as text or a small dot: green = fine or money in, amber = worth a look,
+    // red = act now.
+    /// Page background.
+    static let wamuCream = Color(hex: 0xFBFBFC)
     /// Card surface.
     static let wamuCard = Color(hex: 0xFFFFFF)
-    /// Primary actions: graphite.
-    static let wamuNavy = Color(hex: 0x16171A)
-    /// Act now: oxblood. Dark enough for small text on white.
-    static let wamuRed = Color(hex: 0x9B2F2A)
-    static let wamuRedDeep = Color(hex: 0x7E2420)
-    static let wamuRedSoft = Color(hex: 0xF4E9E8)
+    /// Primary actions: near-black pills.
+    static let wamuNavy = Color(hex: 0x1A1B1F)
+    /// Act now. Dark enough for small text on white.
+    static let wamuRed = Color(hex: 0xC2412B)
+    static let wamuRedDeep = Color(hex: 0xA3361F)
+    static let wamuRedSoft = Color(hex: 0xFDECE8)
     /// Primary text.
-    static let wamuInk = Color(hex: 0x16171A)
+    static let wamuInk = Color(hex: 0x1A1B1F)
     /// Secondary text.
-    static let wamuMuted = Color(hex: 0x5A5B62)
-    static let wamuLine = Color(hex: 0xE4E5E8)
-    /// Fine, or money coming in: muted sage.
-    static let wamuGreen = Color(hex: 0x2F6B4F)
-    static let wamuGreenDot = Color(hex: 0x3C8462)
-    static let wamuGreenSoft = Color(hex: 0xE7EFEA)
-    /// Partner marks stay neutral: people are told apart by name and initials, not hue.
-    static let wamuPartner = Color(hex: 0x6A6B72)
-    /// Worth a look: bronze. `wamuGold` is the text shade, `wamuGoldDot` the dot.
-    static let wamuGold = Color(hex: 0x8A6420)
-    static let wamuGoldDot = Color(hex: 0xB08433)
-    static let wamuGoldSoft = Color(hex: 0xF4EEE3)
-    /// Quiet fills: segmented tracks, chips.
-    static let wamuSection = Color(hex: 0xDCDDE0)
-    /// Secondary text in heroes and cards.
-    static let wamuSilverText = Color(hex: 0x5A5B62)
-    /// Card border.
-    static let wamuGlowLine = Color(hex: 0xE4E5E8)
+    static let wamuMuted = Color(hex: 0x6B6C73)
+    static let wamuLine = Color(hex: 0xF0F1F4)
+    /// Fine, or money coming in.
+    static let wamuGreen = Color(hex: 0x1F7A4A)
+    static let wamuGreenDot = Color(hex: 0x5BBE84)
+    static let wamuGreenSoft = Color(hex: 0xE3F6EA)
+    /// Partner accents (your partner's avatar is sky blue, yours is butter yellow).
+    static let wamuPartner = Color(hex: 0x4F9AE8)
+    /// Worth a look: amber. `wamuGold` is the text shade, `wamuGoldDot` the dot and rings.
+    static let wamuGold = Color(hex: 0xA3600F)
+    static let wamuGoldDot = Color(hex: 0xF2B33D)
+    static let wamuGoldSoft = Color(hex: 0xFFF3D6)
+    /// Quiet fills: segmented tracks, chips, icon tiles.
+    static let wamuSection = Color(hex: 0xF0F1F4)
+    static let wamuSilverText = Color(hex: 0x6B6C73)
+    static let wamuGlowLine = Color(hex: 0xF0F1F4)
     /// Sheets and forms.
-    static let wamuPanel = Color(hex: 0xEDEEF0)
-    static let wamuLink = Color(hex: 0x3A3B40)
-    /// Tertiary text, like the year in "December 2026".
-    static let wamuDim = Color(hex: 0x6A6B72)
-    /// Future, not-yet-relevant marks such as forecast days after payday.
-    static let wamuSilver = Color(hex: 0xC4C5CA)
-    /// Flat card tints for feature tiles.
-    static let wamuTintBlue = Color(hex: 0xF6F6F7)
-    static let wamuTintLilac = Color(hex: 0xF6F6F7)
+    static let wamuPanel = Color(hex: 0xF6F7F9)
+    static let wamuLink = Color(hex: 0x4F9AE8)
+    /// Tertiary text and inactive icons.
+    static let wamuDim = Color(hex: 0x8A8B92)
+    /// Marks that don't matter yet, like forecast days after payday.
+    static let wamuSilver = Color(hex: 0xD9DCE1)
+    /// The friendly blue of the main call to action.
+    static let wamuBlue = Color(hex: 0x4F9AE8)
+    static let wamuTintBlue = Color(hex: 0xF2F7FD)
+    static let wamuTintLilac = Color(hex: 0xF4F5F7)
 }
 
-/// The brushed-silver page: light at the top, a little deeper toward the bottom.
-struct SilverPage: View {
+/// The page: a faint sky wash at the top fading into white.
+struct WamuPage: View {
     var body: some View {
         LinearGradient(stops: [
-            .init(color: Color(hex: 0xF3F3F4), location: 0),
-            .init(color: Color(hex: 0xE6E7E9), location: 0.6),
-            .init(color: Color(hex: 0xDCDDE0), location: 1),
+            .init(color: Color(hex: 0xF2F7FD), location: 0),
+            .init(color: Color(hex: 0xFBFBFC), location: 0.3),
+            .init(color: Color(hex: 0xFBFBFC), location: 1),
         ], startPoint: .top, endPoint: .bottom)
         .ignoresSafeArea()
     }
@@ -88,9 +88,9 @@ enum WamuFont {
         .system(size: size, weight: weight, design: .monospaced)
     }
 
-    /// Big amounts and screen titles: a quiet serif, for the high-end feel.
-    static func serif(_ size: CGFloat) -> Font {
-        .system(size: size, weight: .regular, design: .serif)
+    /// Big amounts and screen titles: bold and tight. Pair with `.tracking(-size * 0.03)`.
+    static func hero(_ size: CGFloat) -> Font {
+        .system(size: size, weight: .bold)
     }
 
     /// Hairline weights vanish on white and heavy ones shout; keep between medium and semibold.
@@ -104,7 +104,7 @@ enum WamuFont {
 }
 
 enum Metrics {
-    static let cardRadius: CGFloat = 20
+    static let cardRadius: CGFloat = 22
     static let rowRadius: CGFloat = 14
     static let pagePadding: CGFloat = 20
     static let minTouch: CGFloat = 44
@@ -116,16 +116,16 @@ struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(Color.wamuCard.opacity(0.78), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.95), lineWidth: 1))
-            .shadow(color: Color(hex: 0x1E1E28).opacity(0.06), radius: 15, y: 10)
+            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .shadow(color: Color(hex: 0x283C5A).opacity(0.07), radius: 12, y: 8)
+            .shadow(color: Color.black.opacity(0.04), radius: 1, y: 1)
     }
 }
 
-/// Graphite to soft grey, for the few words on a screen that matter most.
+/// Ink to soft grey, for the few words on a screen that matter most.
 enum WamuGradient {
     static var words: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0x16171A), Color(hex: 0x6A6B72)], startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [Color(hex: 0x1A1B1F), Color(hex: 0x6B6C73)], startPoint: .leading, endPoint: .trailing)
     }
 
     /// The round graphite badge.
@@ -133,14 +133,10 @@ enum WamuGradient {
         LinearGradient(colors: [Color(hex: 0x3A3B40), Color(hex: 0x16171A)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    /// Polished silver, for the selected tab and small raised buttons.
-    static var silver: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0xFFFFFF), Color(hex: 0xC4C5CA)], startPoint: .top, endPoint: .bottom)
-    }
 }
 
-/// A round, raised silver button holding one icon.
-struct SilverIconButton: View {
+/// A round white button holding one icon.
+struct RoundIconButton: View {
     var symbol: String
     var label: String
     var action: () -> Void
@@ -149,18 +145,17 @@ struct SilverIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color(hex: 0x3A3B40))
+                .foregroundStyle(Color.wamuInk)
                 .frame(width: Metrics.minTouch, height: Metrics.minTouch)
-                .background(LinearGradient(colors: [.white, Color(hex: 0xECECEE)], startPoint: .top, endPoint: .bottom), in: Circle())
-                .overlay(Circle().stroke(Color.black.opacity(0.08), lineWidth: 1))
-                .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+                .background(Color.white, in: Circle())
+                .overlay(Circle().stroke(Color(hex: 0xECEDF0), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
     }
 }
 
-/// A small signal dot: sage, bronze or oxblood. No glow.
+/// A small signal dot: green, amber or red.
 struct SignalDot: View {
     var color: Color
     var size: CGFloat = 7
@@ -190,7 +185,7 @@ struct GlowBadge: View {
     }
 }
 
-/// The faint white-to-silver wash behind heroes and stat tiles.
+/// A white card fill for heroes and stat tiles.
 struct SilverGradient: View {
     var body: some View { SilverGradient.fill }
 
@@ -198,7 +193,7 @@ struct SilverGradient: View {
     static var fill: LinearGradient {
         LinearGradient(stops: [
             .init(color: Color(hex: 0xFFFFFF), location: 0),
-            .init(color: Color(hex: 0xF3F3F4), location: 1),
+            .init(color: Color(hex: 0xFFFFFF), location: 1),
         ], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
@@ -214,7 +209,7 @@ struct SilverCard<Content: View>: View {
             .foregroundStyle(Color.wamuInk)
             .background(SilverGradient.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuGlowLine, lineWidth: 1.5))
-            .shadow(color: Color(hex: 0x1E1E28).opacity(0.06), radius: 15, y: 10)
+            .shadow(color: Color(hex: 0x283C5A).opacity(0.07), radius: 12, y: 8)
     }
 }
 
@@ -254,10 +249,10 @@ struct InitialsTile: View {
 
     private var colors: (fg: Color, bg: Color) {
         switch tone {
-        case .neutral: return (Color(hex: 0x3A3B40), Color(hex: 0xEDEDEF))
-        case .good: return (Color.wamuGreen, Color(hex: 0xEDEDEF))
-        case .warn: return (Color.wamuRed, Color(hex: 0xEDEDEF))
-        case .note: return (Color.wamuGold, Color(hex: 0xEDEDEF))
+        case .neutral: return (Color.wamuInk, Color(hex: 0xF4F5F7))
+        case .good: return (Color.wamuGreen, Color.wamuGreenSoft)
+        case .warn: return (Color.wamuRed, Color.wamuRedSoft)
+        case .note: return (Color.wamuGold, Color.wamuGoldSoft)
         }
     }
 
@@ -303,7 +298,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Color.wamuInk)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(configuration.isPressed ? Color(hex: 0xECECEE) : Color.white, in: Capsule())
-            .overlay(Capsule().stroke(Color(hex: 0xE2E3E6), lineWidth: 1))
+            .background(configuration.isPressed ? Color(hex: 0xF4F5F7) : Color.white, in: Capsule())
+            .overlay(Capsule().stroke(Color(hex: 0xE4E6EA), lineWidth: 1.5))
     }
 }

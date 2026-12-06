@@ -2,8 +2,8 @@ import SwiftData
 import SwiftUI
 import WamuCore
 
-/// First tab: one number (safe to spend until payday), the next two weeks of checking, the one
-/// thing that needs a look, and this month at a glance.
+/// Today: the date, one sentence on what matters, safe to spend, the alerts worth acting on,
+/// and the rest as short notes.
 struct HomeView: View {
     var selectTab: (AppTab) -> Void
 
@@ -16,34 +16,64 @@ struct HomeView: View {
     @AppStorage("wamu.hideAmounts") private var hideAmounts = false
     @State private var path = NavigationPath()
     @State private var sheet: HomeSheet?
+    @State private var appeared = false
 
     enum HomeSheet: String, Identifiable {
-        case settings, accounts, alerts, insights, together
+        case settings, accounts, insights, together
         var id: String { rawValue }
     }
 
     var body: some View {
         let summary = PersonalSummary(accounts: accounts, transactions: txns, session: session)
         let outlook = ForecastOutlook(accounts: accounts, transactions: txns, session: session)
+        let ranked = rankedAlerts
+        let important = Array(ranked.filter { $0.kind != .deposit }.prefix(3))
+        let notes = ranked.filter { alert in !important.contains { $0.id == alert.id } }
 
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 16) {
                     header
-                    statusLine
+                        .rise(appeared, delay: 0)
+                    Text(sentence(important: important.count, outlook: outlook))
+                        .font(.system(size: 21, weight: .medium).italic())
+                        .tracking(-0.2)
+                        .foregroundStyle(Color(hex: 0x2A2B30))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .rise(appeared, delay: 0.06)
+                    if model.isSyncing {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small).tint(Color.wamuMuted)
+                            Text("Updating from your bank…")
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.wamuMuted)
+                    }
                     if session.mode == .live && accounts.isEmpty {
                         ConnectBankCard()
                     } else {
-                        hero(summary: summary, outlook: outlook)
-                        if !outlook.days.isEmpty {
-                            forecastCard(outlook)
+                        safeCard(summary: summary, outlook: outlook)
+                            .rise(appeared, delay: 0.12)
+                        if !important.isEmpty {
+                            (Text("Important ").foregroundStyle(Color.wamuInk) + Text("(\(important.count))").foregroundStyle(Color(hex: 0x9A9BA1)))
+                                .font(.system(size: 15, weight: .semibold))
+                                .padding(.top, 4)
+                                .rise(appeared, delay: 0.18)
+                            ForEach(Array(important.enumerated()), id: \.element.id) { index, alert in
+                                importantCard(alert)
+                                    .rise(appeared, delay: 0.24 + Double(index) * 0.06)
+                            }
                         }
-                        if let alert = sortedAlerts.first {
-                            alertRow(alert, more: sortedAlerts.count - 1)
-                        }
-                        HStack(alignment: .top, spacing: 10) {
-                            spentCard
-                            billsCard
+                        if !notes.isEmpty {
+                            Text("Good to know")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color.wamuInk)
+                                .padding(.top, 4)
+                            VStack(alignment: .leading, spacing: 14) {
+                                ForEach(notes.prefix(6)) { alert in
+                                    noteRow(alert)
+                                }
+                            }
                         }
                         if session.splittingEnabled, session.jointEnabled {
                             togetherCard
@@ -56,25 +86,25 @@ struct HomeView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, FloatingTabBar.reservedHeight + 12)
             }
-            .background(SilverPage())
+            .background(WamuPage())
             .refreshable { await model.refresh(live: true) }
             .toolbar(.hidden, for: .navigationBar)
+            .reportsNavigationDepth(path.count)
             .navigationDestination(for: String.self) { id in
                 ThreadView(transactionId: id)
             }
-            .reportsNavigationDepth(path.count)
             .sheet(item: $sheet) { which in
                 Group {
                     switch which {
                     case .settings: SettingsView()
                     case .accounts: AccountsTab()
-                    case .alerts: AlertsTab()
                     case .insights: InsightsView()
                     case .together: TogetherView()
                     }
                 }
                 .presentationDragIndicator(.visible)
             }
+            .onAppear { appeared = true }
         }
     }
 
@@ -85,218 +115,161 @@ struct HomeView: View {
         let me = people.first(where: \.isMe)
         let partner = people.first { !$0.isMe }
         return HStack(spacing: 10) {
-            HStack(spacing: -10) {
-                PersonAvatar(name: session.myName, photo: me?.avatarData, color: colors.mine, softColor: colors.mineSoft, size: 36)
-                if session.jointEnabled, let name = session.partnerName {
-                    PersonAvatar(name: name, photo: partner?.avatarData, color: colors.partner, softColor: colors.partnerSoft, size: 36)
+            Text(Date.now.formatted(.dateTime.weekday(.abbreviated).day()))
+                .font(WamuFont.hero(34))
+                .tracking(-1)
+                .foregroundStyle(Color.wamuInk)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            RoundIconButton(symbol: "building.columns", label: "Accounts") { sheet = .accounts }
+            Button { sheet = .settings } label: {
+                HStack(spacing: -12) {
+                    PersonAvatar(name: session.myName, photo: me?.avatarData, color: colors.mine, softColor: colors.mineSoft, size: 42)
+                    if session.jointEnabled, let name = session.partnerName {
+                        PersonAvatar(name: name, photo: partner?.avatarData, color: colors.partner, softColor: colors.partnerSoft, size: 42)
+                    }
                 }
             }
-            Text(greeting)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(Color.wamuInk)
-                .lineLimit(1)
-            Spacer()
-            SilverIconButton(symbol: "building.columns", label: "Accounts") { sheet = .accounts }
-            SilverIconButton(symbol: "slider.horizontal.3", label: "Settings") { sheet = .settings }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings and profile")
         }
         .padding(.top, 8)
     }
 
-    private var greeting: String {
-        if session.jointEnabled, let partner = session.partnerName?.split(separator: " ").first {
-            return "\(session.greetingName) & \(partner)"
-        }
+    private func sentence(important: Int, outlook: ForecastOutlook) -> String {
         let hour = Calendar.current.component(.hour, from: .now)
-        let part = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"
-        return session.greetingName.isEmpty ? part : "\(part), \(session.greetingName)"
-    }
-
-    @ViewBuilder
-    private var statusLine: some View {
-        if model.isSyncing {
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small).tint(Color.wamuMuted)
-                Text("Updating from your bank…")
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(Color.wamuMuted)
+        let hello = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening"
+        let name = session.greetingName.isEmpty ? "" : " \(session.greetingName)"
+        let what: String
+        switch important {
+        case 0: what = "Nothing needs you today."
+        case 1: what = "One thing is worth a look."
+        default: what = "\(important) things are worth a look."
         }
-    }
-
-    // MARK: - Safe to spend
-
-    private func hero(summary: PersonalSummary, outlook: ForecastOutlook) -> some View {
-        let until = summary.nextPayday.map { "UNTIL \($0.formatted(.dateTime.weekday(.abbreviated).day()).uppercased())" } ?? "AFTER BILLS"
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("SAFE TO SPEND · \(until)")
-                .emberMonoLabel()
-            Button {
-                hideAmounts.toggle()
-            } label: {
-                amountText(summary.safeToSpend, size: 68)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(hideAmounts ? "Shows amounts" : "Hides amounts")
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    SignalDot(color: outlook.signal.dot, size: 6)
-                    Text(outlook.signal.label)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(outlook.signal.text)
-                }
-                if let perDay = perDay(summary) {
-                    Text("·").foregroundStyle(Color(hex: 0x84858C))
-                    Text(perDay)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.wamuMuted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-            }
-            .padding(.top, 4)
+        let tail: String
+        if let low = outlook.lowest, low.signal != .fine {
+            tail = " Money gets tight on \(low.date.formatted(.dateTime.weekday(.wide)))."
+        } else {
+            tail = " Everything else is on track."
         }
-        .padding(.top, 6)
-        .accessibilityElement(children: .combine)
+        return "\(hello)\(name)! \(what)\(tail)"
     }
 
-    private func perDay(_ summary: PersonalSummary) -> String? {
-        guard !hideAmounts, let payday = summary.nextPayday, summary.safeToSpend > 0 else { return nil }
-        let calendar = Calendar.current
-        let days = max(1, calendar.dateComponents([.day], from: calendar.startOfDay(for: .now), to: calendar.startOfDay(for: payday)).day ?? 1)
-        return "\(Money.format(summary.safeToSpend / Double(days), showCents: false)) a day until payday"
-    }
+    // MARK: - Cards
 
-    /// Big serif amount with the cents set smaller and lighter.
-    private func amountText(_ value: Double, size: CGFloat) -> Text {
-        if hideAmounts {
-            return Text("••••").font(WamuFont.serif(size)).foregroundStyle(Color.wamuInk)
-        }
-        let full = Money.format(value)
-        let parts = full.split(separator: ".", maxSplits: 1)
-        let whole = Text(String(parts.first ?? Substring(full))).font(WamuFont.serif(size)).foregroundStyle(Color.wamuInk)
-        guard parts.count == 2 else { return whole }
-        return whole + Text("." + parts[1]).font(WamuFont.serif(size * 0.58)).foregroundStyle(Color(hex: 0x84858C))
-    }
-
-    // MARK: - Forecast
-
-    private func forecastCard(_ outlook: ForecastOutlook) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("CHECKING · NEXT \(outlook.days.count) DAYS")
-                    .emberMonoLabel()
-                Spacer(minLength: 8)
-                if let low = outlook.lowest, !hideAmounts {
-                    (Text("Low ").foregroundStyle(Color.wamuMuted)
-                        + Text(Money.format(low.value, showCents: false)).foregroundStyle(low.signal == .fine ? Color.wamuInk : low.signal.text).fontWeight(.semibold)
-                        + Text(" \(low.date.formatted(.dateTime.weekday(.abbreviated).day()))").foregroundStyle(Color.wamuMuted))
+    private func safeCard(summary: PersonalSummary, outlook: ForecastOutlook) -> some View {
+        Button { selectTab(.activity) } label: {
+            HStack(spacing: 12) {
+                FlatIcon(kind: .coin, size: 40)
+                    .bob()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(summary.nextPayday.map { "Safe to spend until \($0.formatted(.dateTime.weekday(.abbreviated)))" } ?? "Safe to spend after bills")
                         .font(.system(size: 12))
+                        .foregroundStyle(Color.wamuMuted)
+                    Text(hideAmounts ? "••••" : Money.format(summary.safeToSpend, showCents: false))
+                        .font(WamuFont.hero(24))
+                        .tracking(-0.5)
+                        .foregroundStyle(Color.wamuInk)
                 }
+                Spacer(minLength: 8)
+                Text(outlook.signal.label)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(outlook.signal.text)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(outlook.signal.soft, in: Capsule())
             }
-            GeometryReader { proxy in
-                let gap: CGFloat = 4
-                let count = CGFloat(outlook.days.count)
-                let width = max(2, (proxy.size.width - gap * (count - 1)) / count)
-                HStack(alignment: .bottom, spacing: gap) {
-                    ForEach(outlook.days) { day in
-                        RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(day.color)
-                            .frame(width: width, height: max(4, proxy.size.height * day.height))
-                    }
-                }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-            .frame(height: 60)
-            .accessibilityHidden(true)
-            HStack {
-                Text("TODAY")
-                Spacer()
-                if let payday = outlook.payday {
-                    Text("PAYDAY \(payday.formatted(.dateTime.weekday(.abbreviated).day()).uppercased())")
-                    Spacer()
-                }
-                Text((outlook.days.last?.date ?? .now).formatted(.dateTime.weekday(.abbreviated).day()).uppercased())
-            }
-            .font(WamuFont.mono(10))
-            .foregroundStyle(Color.wamuDim)
+            .padding(14)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: Color(hex: 0x283C5A).opacity(0.06), radius: 12, y: 8)
+            .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
         }
-        .emberCard(padding: 18)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(outlook.accessibilitySummary)
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens Activity")
     }
 
-    // MARK: - Alert
-
-    private var sortedAlerts: [StoredAlert] {
-        alerts.filter { $0.kind != .deposit }.sorted { lhs, rhs in
+    private var rankedAlerts: [StoredAlert] {
+        alerts.sorted { lhs, rhs in
             if lhs.urgent != rhs.urgent { return lhs.urgent }
             if lhs.kind.priority != rhs.kind.priority { return lhs.kind.priority < rhs.kind.priority }
             return lhs.createdAt > rhs.createdAt
         }
     }
 
-    private func alertRow(_ alert: StoredAlert, more: Int) -> some View {
-        Button {
-            sheet = .alerts
-        } label: {
-            HStack(spacing: 14) {
-                Circle()
-                    .fill(alert.urgent ? Color.wamuRed : Color.wamuGoldDot)
-                    .frame(width: 8, height: 8)
-                    .background(Circle().fill((alert.urgent ? Color.wamuRed : Color.wamuGoldDot).opacity(0.15)).frame(width: 16, height: 16))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(alert.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.wamuInk)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Text(more > 0 ? "\(more) more to look at" : alert.body)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.wamuMuted)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Color(hex: 0x84858C))
+    static func icon(for kind: SmartAlertKind) -> FlatIcon.Kind {
+        switch kind {
+        case .overdraftRisk, .lowBalance: return .house
+        case .duplicateCharge, .unusualCharge: return .starburst
+        case .newSubscription, .priceIncrease: return .repeatArrows
+        case .upcomingBill: return .bell
+        case .deposit: return .banknote
+        }
+    }
+
+    private func importantCard(_ alert: StoredAlert) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                FlatIcon(kind: Self.icon(for: alert.kind), size: 26)
+                Text(alert.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(alert.urgent ? Color.wamuRed : Color.wamuInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .emberCard(padding: 16)
+            Text(alert.body)
+                .font(.system(size: 14))
+                .foregroundStyle(Color.wamuMuted)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                if let id = alert.transactionId {
+                    Button { path.append(id) } label: {
+                        Text("Look at it")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 36)
+                            .background(Color.wamuNavy, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    withAnimation(.snappy) { model.dismiss(alert) }
+                } label: {
+                    Text("Got it")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(alert.transactionId == nil ? .white : Color.wamuInk)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .background(alert.transactionId == nil ? Color.wamuNavy : Color(hex: 0xF0F1F4), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+            }
+            .padding(.top, 4)
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: Color(hex: 0x283C5A).opacity(0.07), radius: 12, y: 8)
+        .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
+        .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 0.9).combined(with: .opacity)))
     }
 
-    // MARK: - Month
-
-    private var spentCard: some View {
-        let calendar = Calendar.current
-        let now = Date.now
-        let ids = Set(accounts.map(\.id))
-        let spentNow = Self.spent(txns, ids: ids, in: now, throughDay: nil)
-        let lastMonth = calendar.date(byAdding: .month, value: -1, to: now) ?? now
-        let spentLast = Self.spent(txns, ids: ids, in: lastMonth, throughDay: calendar.component(.day, from: now))
-        let diff = spentNow - spentLast
-        let lastName = lastMonth.formatted(.dateTime.month(.abbreviated))
-        return Button { sheet = .insights } label: {
-            MiniStat(title: "Spent in \(now.formatted(.dateTime.month(.wide)))",
-                     value: hideAmounts ? "••••" : Money.format(spentNow, showCents: false),
-                     caption: spentLast > 0 && !hideAmounts
-                        ? (abs(diff) < 1 ? "Same as \(lastName)" : "\(Money.format(abs(diff), showCents: false)) \(diff < 0 ? "less" : "more") than \(lastName)")
-                        : "This month so far")
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var billsCard: some View {
-        let subs = SubscriptionDetector().detect(in: txns.map(\.snapshot))
-        let month = Calendar.current.dateInterval(of: .month, for: .now) ?? DateInterval(start: .now, duration: 30 * 86_400)
-        let occurrences = BillSchedule.occurrences(of: subs, in: month)
-        let left = occurrences.filter { !$0.isPaid && $0.date >= Calendar.current.startOfDay(for: .now) }
-        let total = left.reduce(0) { $0 + $1.subscription.amount }
-        return Button { selectTab(.plan) } label: {
-            MiniStat(title: "Bills left",
-                     value: hideAmounts ? "••••" : Money.format(total, showCents: false),
-                     caption: occurrences.isEmpty ? "None found yet" : "\(left.count) of \(occurrences.count) still to pay")
+    private func noteRow(_ alert: StoredAlert) -> some View {
+        Button {
+            if let id = alert.transactionId { path.append(id) }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                FlatIcon(kind: Self.icon(for: alert.kind), size: 20)
+                    .padding(.top, 1)
+                Text(alert.title)
+                    .font(.system(size: 15))
+                    .foregroundStyle(Color(hex: 0x2A2B30))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
         }
         .buttonStyle(.plain)
     }
@@ -307,19 +280,20 @@ struct HomeView: View {
         let partner = session.partnerName?.split(separator: " ").first.map(String.init) ?? "Partner"
         let line = abs(balance) < 0.005 ? "You're all square" : balance > 0 ? "\(partner) owes you" : "You owe \(partner)"
         return Button { sheet = .together } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                FlatIcon(kind: .split, size: 32)
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Together")
                         .font(.system(size: 12))
                         .foregroundStyle(Color.wamuMuted)
                     Text(line)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color.wamuInk)
                 }
                 Spacer()
                 if abs(balance) >= 0.005 {
                     Text(hideAmounts ? "••••" : Money.format(abs(balance)))
-                        .font(WamuFont.serif(26))
+                        .font(WamuFont.hero(22))
                         .foregroundStyle(Color.wamuInk)
                 }
             }
@@ -327,53 +301,38 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    /// Spending in the month containing `date`, optionally only up to a day of that month.
-    static func spent(_ txns: [Txn], ids: Set<String>, in date: Date, throughDay: Int?) -> Double {
-        let calendar = Calendar.current
-        return txns.filter { txn in
-            guard ids.contains(txn.accountId), txn.amount > 0 else { return false }
-            guard txn.category != "Transfer", txn.category != "Loan Payments" else { return false }
-            guard calendar.isDate(txn.date, equalTo: date, toGranularity: .month) else { return false }
-            if let throughDay { return calendar.component(.day, from: txn.date) <= throughDay }
-            return true
-        }
-        .reduce(0) { $0 + $1.amount }
+extension View {
+    /// Slides up and fades in once `shown` turns true, after `delay` seconds.
+    func rise(_ shown: Bool, delay: Double) -> some View {
+        opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 14)
+            .animation(.spring(response: 0.55, dampingFraction: 0.85).delay(delay), value: shown)
+    }
+
+    /// A slow, gentle bob, for the coin and other friendly icons.
+    func bob() -> some View {
+        modifier(BobModifier())
     }
 }
 
-/// A small frosted tile: label, serif figure, one line of context.
-private struct MiniStat: View {
-    var title: String
-    var value: String
-    var caption: String
+private struct BobModifier: ViewModifier {
+    @State private var up = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.wamuMuted)
-                .lineLimit(1)
-            Text(value)
-                .font(WamuFont.serif(30))
-                .foregroundStyle(Color.wamuInk)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(caption)
-                .font(.system(size: 12))
-                .foregroundStyle(Color.wamuMuted)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.white.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.9), lineWidth: 1))
-        .accessibilityElement(children: .combine)
+    func body(content: Content) -> some View {
+        content
+            .offset(y: up ? -3 : 0)
+            .rotationEffect(.degrees(up ? -4 : 0))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { up = true }
+            }
     }
 }
 
-/// The three signals. Colour appears only through these.
+/// The three signals: green = fine, amber = worth a look, red = act now.
 enum MoneySignal {
     case fine, watch, act
 
@@ -390,6 +349,14 @@ enum MoneySignal {
         case .fine: return .wamuGreen
         case .watch: return .wamuGold
         case .act: return .wamuRed
+        }
+    }
+
+    var soft: Color {
+        switch self {
+        case .fine: return .wamuGreenSoft
+        case .watch: return .wamuGoldSoft
+        case .act: return .wamuRedSoft
         }
     }
 
@@ -450,7 +417,7 @@ struct ForecastOutlook {
             switch daySignal {
             case .act: color = .wamuRed
             case .watch: color = .wamuGoldDot
-            case .fine: color = afterPayday ? .wamuSilver : Color(hex: 0x3A3B40)
+            case .fine: color = afterPayday ? .wamuSilver : FlatIcon.Ink.skyDeep
             }
             days.append(Day(date: date, balance: total, height: max(0.06, min(1, total / top)), color: color))
         }

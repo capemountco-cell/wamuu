@@ -61,25 +61,25 @@ struct BillsView: View {
         let tightDays = outlook.days.filter { $0.balance < session.lowBalanceThreshold }.map(\.date)
         let today = calendar.startOfDay(for: .now)
         let left = occurrences.filter { !$0.isPaid && $0.date >= today }
-        let paidCount = occurrences.filter(\.isPaid).count
-
+        
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Still to pay this month")
-                                .font(.system(size: 12))
+                            Text(occurrences.count == 1 ? "1 bill this month" : "\(occurrences.count) bills this month")
+                                .font(.system(size: 13))
                                 .foregroundStyle(Color.wamuMuted)
-                            Text(Money.format(left.reduce(0) { $0 + $1.subscription.amount }))
-                                .font(WamuFont.serif(32))
+                            Text(Money.format(occurrences.reduce(0) { $0 + $1.subscription.amount }))
+                                .font(WamuFont.hero(36))
+                                .tracking(-1)
                                 .foregroundStyle(Color.wamuInk)
                         }
                         Spacer()
-                        if !occurrences.isEmpty {
-                            Text("\(paidCount) of \(occurrences.count) paid")
-                                .font(.system(size: 12))
+                        if !left.isEmpty {
+                            Text("Still to pay \(Money.format(left.reduce(0) { $0 + $1.subscription.amount }, showCents: false))")
+                                .font(.system(size: 13))
                                 .foregroundStyle(Color.wamuMuted)
                                 .padding(.bottom, 6)
                         }
@@ -139,7 +139,7 @@ struct BillsView: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, FloatingTabBar.reservedHeight + 12)
             }
-            .background(SilverPage())
+            .background(WamuPage())
             .refreshable { await model.refresh(live: true) }
             .toolbar(.hidden, for: .navigationBar)
             .reportsNavigationDepth(path.count)
@@ -153,8 +153,8 @@ struct BillsView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             HStack(spacing: 6) {
-                SilverIconButton(symbol: "chevron.left", label: "Previous month") { shift(-1) }
-                SilverIconButton(symbol: "chevron.right", label: "Next month") { shift(1) }
+                RoundIconButton(symbol: "chevron.left", label: "Previous month") { shift(-1) }
+                RoundIconButton(symbol: "chevron.right", label: "Next month") { shift(1) }
             }
         }
         .padding(.top, 8)
@@ -305,12 +305,14 @@ private struct CalendarCard: View {
     private let calendar = Calendar.current
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
 
+    @State private var shown = false
+
     var body: some View {
         VStack(spacing: 10) {
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                     Text(symbol)
-                        .font(WamuFont.mono(10))
+                        .font(.system(size: 11))
                         .foregroundStyle(Color.wamuDim)
                 }
                 ForEach(0..<leadingBlanks, id: \.self) { _ in
@@ -321,13 +323,15 @@ private struct CalendarCard: View {
                 }
             }
             HStack(spacing: 14) {
-                legend(Color(hex: 0x3A3B40), "Bill")
+                legend(FlatIcon.Ink.skyDeep, "Bill")
                 legend(.wamuGreenDot, "Payday")
                 legend(.wamuGoldDot, "Tight day")
             }
             .padding(.top, 4)
         }
-        .emberCard(padding: 12)
+        .padding(12)
+        .background(Color(hex: 0xF2F3F6), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .onAppear { shown = true }
     }
 
     private func legend(_ color: Color, _ title: String) -> some View {
@@ -360,30 +364,43 @@ private struct CalendarCard: View {
         let isPayday = paydays.contains { calendar.isDate($0, inSameDayAs: day) }
         let isTight = !items.isEmpty && tightDays.contains { calendar.isDate($0, inSameDayAs: day) }
         let allPaid = !items.isEmpty && items.allSatisfy(\.isPaid)
-        let marked = (!items.isEmpty && !allPaid) || isPayday
-        let dot: Color? = isTight ? .wamuGoldDot : (isPayday ? .wamuGreenDot : (marked ? Color(hex: 0x3A3B40) : nil))
+        let icon: FlatIcon.Kind? = items.first.map { FlatIcon.kind(for: $0.subscription.category == "Other" ? "Subscriptions" : $0.subscription.category) }
+            ?? (isPayday ? .banknote : nil)
         return Button {
             selectedDay = isSelected ? nil : day
         } label: {
-            VStack(spacing: 4) {
-                Text("\(calendar.component(.day, from: day))")
-                    .font(.system(size: 13, weight: isToday || marked ? .semibold : .regular))
-                    .strikethrough(allPaid, color: Color(hex: 0x9A9BA1))
-                    .foregroundStyle(isToday ? Color(hex: 0xF3F3F4) : (allPaid ? Color(hex: 0x9A9BA1) : Color(hex: 0x3A3B40)))
-                if let dot {
-                    SignalDot(color: dot, size: 5)
+            ZStack {
+                if let icon, !isToday {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color(hex: 0x283C5A).opacity(0.08), radius: 5, y: 3)
+                        .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+                    FlatIcon(kind: icon, size: 26)
+                    if items.count > 1 {
+                        Text("\(items.count)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 15, height: 15)
+                            .background(Color.wamuNavy, in: Circle())
+                            .offset(x: 15, y: -15)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(isToday ? Color.wamuNavy : Color.clear)
+                    Text("\(calendar.component(.day, from: day))")
+                        .font(.system(size: 13, weight: isToday ? .bold : .regular))
+                        .foregroundStyle(isToday ? .white : Color(hex: 0x55565C))
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 42)
-            .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isToday ? Color(hex: 0x16171A) : (marked ? Color.white : Color.clear))
-            }
+            .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42)
+            .opacity(allPaid && !isToday ? 0.5 : 1)
             .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? Color(hex: 0x16171A) : (isTight ? Color(hex: 0xE0D3B8) : (marked && !isToday ? Color(hex: 0xE2E3E6) : Color.clear)),
-                            lineWidth: isSelected ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(isSelected ? Color.wamuNavy : (isTight ? Color.wamuGoldDot : Color.clear), lineWidth: isSelected || isTight ? 2 : 0)
             }
+            .scaleEffect(shown ? 1 : 0.5)
+            .opacity(shown ? 1 : 0)
+            .animation(.spring(response: 0.45, dampingFraction: 0.6).delay(Double(calendar.component(.day, from: day)) * 0.012), value: shown)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(cellLabel(day, bills: items.count, isPayday: isPayday, isTight: isTight, allPaid: allPaid))

@@ -71,7 +71,7 @@ struct ProfileView: View {
             }
             .accessibilityLabel(me?.avatarData == nil ? "Add a photo" : "Change photo")
             Text(session.myName)
-                .font(WamuFont.serif(28))
+                .font(WamuFont.hero(28))
                 .foregroundStyle(Color.wamuInk)
             Text("Your photo shows next to every comment you leave")
                 .font(.footnote)

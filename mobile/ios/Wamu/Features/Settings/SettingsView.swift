@@ -83,30 +83,32 @@ struct SettingsView: View {
 
                 Section {
                     Toggle(isOn: $session.notifyMyActivity) {
-                        settingLabel("My activity", "A push each time you spend or get paid")
+                        settingLabel("My activity", "A push each time you spend or get paid", icon: .personYellow)
                     }
                     Toggle(isOn: $session.notifyPartnerActivity) {
                         settingLabel("\(partnerFirst)'s activity",
                                      session.jointEnabled ? "A push each time \(partnerFirst) spends or gets paid on an account you share"
-                                                          : "Turn on the joint view to see \(partnerFirst)'s activity")
+                                                          : "Turn on the joint view to see \(partnerFirst)'s activity",
+                                     icon: .personBlue)
                     }
                     .disabled(!session.jointEnabled)
                     Toggle(isOn: $session.notifyAlerts) {
-                        settingLabel("Money alerts", "Tight days, odd charges and bills due")
+                        settingLabel("Money alerts", "Tight days, odd charges and bills due", icon: .bell)
                     }
                     Toggle(isOn: $session.notifyMessages) {
-                        settingLabel("Notes", "When \(partnerFirst) writes on a transaction")
+                        settingLabel("Notes", "When \(partnerFirst) writes on a transaction", icon: .chat)
                     }
                 } header: {
                     Text("Notifications")
                 }
-                .tint(.wamuNavy)
+                .tint(FlatIcon.Ink.mint)
 
                 Section {
                     Toggle(isOn: $session.splittingEnabled) {
                         settingLabel("Splitting", session.splittingEnabled
                                      ? "On: split charges and track who owes whom"
-                                     : "Off: everything you share is joint")
+                                     : "Off: everything you share is joint",
+                                     icon: .split)
                     }
                     .disabled(!session.jointEnabled)
                 } header: {
@@ -114,7 +116,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("Most couples share everything, so splitting starts off. Turn it on only if you keep a running tab of who owes whom.")
                 }
-                .tint(.wamuNavy)
+                .tint(FlatIcon.Ink.mint)
 
                 Section {
                     Toggle("Deposit notifications", isOn: $session.notifyDeposits)
@@ -144,7 +146,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
                 }
-                .tint(.wamuNavy)
+                .tint(FlatIcon.Ink.mint)
 
                 if session.mode == .live {
                     Section {
@@ -195,12 +197,17 @@ struct SettingsView: View {
         session.partnerName?.split(separator: " ").first.map(String.init) ?? "Partner"
     }
 
-    private func settingLabel(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(Color.wamuMuted)
+    private func settingLabel(_ title: String, _ detail: String, icon: FlatIcon.Kind? = nil) -> some View {
+        HStack(spacing: 12) {
+            if let icon {
+                FlatIconTile(kind: icon, size: 38)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(.semibold)
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Color.wamuMuted)
+            }
         }
     }
 

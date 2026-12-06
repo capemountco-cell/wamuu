@@ -9,12 +9,12 @@ struct Household {
     var partnerName: String
     var colors: PersonColors
 
-    /// People are told apart by lightness, not hue: you in graphite, your partner in silver.
-    /// Profile colour picks from older versions are ignored on purpose.
+    /// You are butter yellow, your partner sky blue: `mine`/`partner` are the text shades,
+    /// the soft ones the avatar fills. Profile colour picks from older versions are ignored.
     @MainActor
     static func palette(session: Session) -> PersonColors {
-        PersonColors(mine: Color(hex: 0x16171A), mineSoft: Color(hex: 0xE6E7E9),
-                     partner: Color(hex: 0x6A6B72), partnerSoft: Color(hex: 0xF3F3F4))
+        PersonColors(mine: Color(hex: 0x7A5200), mineSoft: Color(hex: 0xFFD976),
+                     partner: Color(hex: 0x1E5A9C), partnerSoft: Color(hex: 0xBFE0FF))
     }
 
     @MainActor
@@ -59,7 +59,7 @@ struct PersonColors {
         switch ownership {
         case .mine: return mine
         case .partner: return partner
-        case .joint: return Color(hex: 0x3A3B40)
+        case .joint: return Color(hex: 0x3E9E66)
         }
     }
 
@@ -67,7 +67,7 @@ struct PersonColors {
         switch ownership {
         case .mine: return mineSoft
         case .partner: return partnerSoft
-        case .joint: return Color(hex: 0xECECEE)
+        case .joint: return Color(hex: 0xA6E3BF)
         }
     }
 }
@@ -96,37 +96,35 @@ struct TransactionRow: View {
     /// A short note from an open alert on this charge, e.g. "Charged twice?". Shown in its signal colour.
     var flag: TransactionFlag?
     var showOwner = true
+    /// The account balance this transaction left behind, when the list is one account's.
+    var balanceAfter: Double?
 
-    init(txn: Txn, household: Household, isFlagged: Bool = false, flag: TransactionFlag? = nil, showOwner: Bool = true) {
+    init(txn: Txn, household: Household, isFlagged: Bool = false, flag: TransactionFlag? = nil, showOwner: Bool = true, balanceAfter: Double? = nil) {
         self.txn = txn
         self.household = household
         self.flag = flag ?? (isFlagged ? TransactionFlag(text: "Worth a look", isUrgent: false) : nil)
         self.showOwner = showOwner
+        self.balanceAfter = balanceAfter
     }
 
     var body: some View {
         let owner = household.ownership(txn)
         let isIncome = txn.amount < 0
         HStack(spacing: 12) {
-            Text(String(InitialsTile.initials(txn.merchant).prefix(1)))
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color(hex: 0x3A3B40))
-                .frame(width: 40, height: 40)
-                .background(Color(hex: 0xEDEDEF), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityHidden(true)
+            FlatIconTile(kind: FlatIcon.kind(for: txn.category), size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(txn.merchant)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.wamuInk)
                     .lineLimit(1)
                 if let flag {
                     Text(flagLine(flag, owner: owner))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(flag.isUrgent ? Color.wamuRed : Color.wamuGold)
                         .lineLimit(1)
                 } else {
                     Text(subline(owner: owner))
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(Color.wamuMuted)
                         .lineLimit(1)
                 }
@@ -134,20 +132,26 @@ struct TransactionRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(Money.formatSigned(transactionAmount: txn.amount))
-                    .font(.system(size: 15, weight: isIncome ? .semibold : .medium).monospacedDigit())
+                    .font(.system(size: 16, weight: isIncome ? .bold : .semibold).monospacedDigit())
                     .foregroundStyle(isIncome ? Color.wamuGreen : Color.wamuInk)
                     .lineLimit(1)
                 HStack(spacing: 6) {
+                    if let balanceAfter, !txn.pending {
+                        Text(Money.format(balanceAfter))
+                            .font(.system(size: 12).monospacedDigit())
+                            .foregroundStyle(Color.wamuDim)
+                            .accessibilityLabel("Balance after, \(Money.format(balanceAfter))")
+                    }
                     if txn.messageCount > 0 {
                         Label("\(txn.messageCount)", systemImage: txn.unreadCount > 0 ? "bubble.left.fill" : "bubble.left")
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(txn.unreadCount > 0 ? Color.wamuInk : Color.wamuMuted)
+                            .foregroundStyle(txn.unreadCount > 0 ? Color.wamuBlue : Color.wamuDim)
                             .labelStyle(.titleAndIcon)
                     }
                     if txn.reviewed {
                         Image(systemName: "checkmark")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.wamuMuted)
+                            .foregroundStyle(Color.wamuGreenDot)
                             .accessibilityLabel("Reviewed")
                     }
                 }
