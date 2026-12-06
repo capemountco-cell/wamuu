@@ -9,8 +9,8 @@ struct AvatarView: View {
 
     var body: some View {
         Text(initials)
-            .font(.system(size: size * 0.4, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.38, weight: .medium))
+            .foregroundStyle(Color(hex: 0xF3F3F4))
             .frame(width: size, height: size)
             .background(color, in: Circle())
             .overlay(Circle().stroke(Color.wamuCream, lineWidth: size > 30 ? 2 : 1))
@@ -42,14 +42,15 @@ struct PersonAvatar: View {
             } else {
                 softColor
                 Text(initials)
-                    .font(.system(size: size * 0.34, weight: .heavy))
+                    .font(.system(size: size * 0.36, weight: .medium))
                     .foregroundStyle(color)
             }
         }
         .frame(width: size - ring * 2, height: size - ring * 2)
         .clipShape(Circle())
         .padding(ring)
-        .overlay(Circle().stroke(color, lineWidth: ring))
+        .overlay(Circle().stroke(Color.white, lineWidth: ring))
+        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
         .frame(width: size, height: size)
         .accessibilityLabel(name)
     }
@@ -60,50 +61,22 @@ struct PersonAvatar: View {
     }
 }
 
-/// Category glyph in a rounded tile, optionally badged with the owner's avatar like a shared feed.
+/// A category's flat illustration on its soft tile. `ownerColor` is accepted for older call
+/// sites but not drawn: who paid is written out in words.
 struct CategoryIcon: View {
     var category: String
     var ownerColor: Color?
     var size: CGFloat = 40
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Image(systemName: Categories.symbol(for: category))
-                .symbolVariant(.none)
-                .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(CategoryPalette.color(for: category))
-                .frame(width: size, height: size)
-                .background(CategoryPalette.color(for: category).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous))
-            if let ownerColor {
-                Circle()
-                    .fill(ownerColor)
-                    .frame(width: size * 0.36, height: size * 0.36)
-                    .overlay(Circle().stroke(Color.wamuCream, lineWidth: 2))
-                    .offset(x: 4, y: 4)
-            }
-        }
-        .accessibilityHidden(true)
+        FlatIconTile(kind: FlatIcon.kind(for: category), size: size)
     }
 }
 
+/// Category colours for charts and tags, matching the icons.
 enum CategoryPalette {
     static func color(for category: String) -> Color {
-        switch category {
-        case "Groceries": return Color(hex: 0x3E9B6B)
-        case "Dining": return Color(hex: 0xE0763C)
-        case "Shopping": return Color(hex: 0xA25BC9)
-        case "Transport": return Color(hex: 0x3B82C4)
-        case "Bills & Utilities": return Color(hex: 0x6A5AE0)
-        case "Subscriptions": return Color(hex: 0xD9467A)
-        case "Housing": return Color(hex: 0xC2553F)
-        case "Health": return Color(hex: 0xE05A6B)
-        case "Travel": return Color(hex: 0x2DA3A3)
-        case "Entertainment": return Color(hex: 0xE5A23A)
-        case "Income": return Color(hex: 0x2E7D55)
-        case "Transfer": return Color(hex: 0x8A7F78)
-        case "Loan Payments": return Color(hex: 0x5B6B7A)
-        default: return Color(hex: 0x9A8C84)
-        }
+        EmberPalette.color(for: category)
     }
 }
 
@@ -139,7 +112,7 @@ struct FilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.subheadline)
-                .foregroundStyle(isSelected ? Color.wamuCream : Color.wamuInk)
+                .foregroundStyle(isSelected ? Color(hex: 0xF3F3F4) : Color.wamuInk)
                 .padding(.horizontal, 16)
                 .frame(minHeight: Metrics.minTouch)
                 .background(isSelected ? Color.wamuInk : Color.wamuCard, in: Capsule())
@@ -150,7 +123,7 @@ struct FilterChip: View {
     }
 }
 
-/// Segmented control styled like the reference balances screen: red outline, filled selection.
+/// Segmented control: a silver track with a raised white selection.
 struct WamuSegmented<Value: Hashable>: View {
     var options: [(Value, String)]
     @Binding var selection: Value
@@ -164,13 +137,13 @@ struct WamuSegmented<Value: Hashable>: View {
                     withAnimation(.snappy) { selection = option.0 }
                 } label: {
                     Text(option.1)
-                        .font(.subheadline.weight(isOn ? .medium : .regular))
+                        .font(.subheadline.weight(isOn ? .semibold : .regular))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundStyle(isOn ? Color.wamuInk : Color.wamuMuted)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(isOn ? Color.wamuCard : Color.clear, in: Capsule())
-                        .overlay(Capsule().stroke(isOn ? Color.wamuLine : Color.clear, lineWidth: 1))
+                        .foregroundStyle(isOn ? Color.wamuInk : Color(hex: 0x55565C))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(isOn ? Color.white : Color.clear, in: Capsule())
+                        .shadow(color: .black.opacity(isOn ? 0.08 : 0), radius: 2, y: 1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -213,5 +186,56 @@ struct EmptyStateView: View {
         }
         .padding(32)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// A soft wavy rule, drawn as a repeating curve across the available width.
+struct WavyLine: Shape {
+    var wavelength: CGFloat = 14
+    var amplitude: CGFloat = 1.6
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let midY = rect.midY
+        let half = wavelength / 2
+        path.move(to: CGPoint(x: rect.minX, y: midY))
+        var x = rect.minX
+        var up = true
+        while x < rect.maxX {
+            let end = min(x + half, rect.maxX)
+            let control = CGPoint(x: (x + end) / 2, y: midY + (up ? -amplitude : amplitude) * 2)
+            path.addQuadCurve(to: CGPoint(x: end, y: midY), control: control)
+            x = end
+            up.toggle()
+        }
+        return path
+    }
+}
+
+/// Day header for transaction lists: the date centred between two wavy rules.
+/// Today is bold and dark; other days are a quieter grey.
+struct DayDivider: View {
+    var title: String
+    var emphasized = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            WavyLine()
+                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .frame(height: 8)
+            Text(title)
+                .font(.system(size: 15, weight: emphasized ? .bold : .medium))
+                .foregroundStyle(emphasized ? Color.wamuInk : Color.wamuMuted)
+                .lineLimit(1)
+                .fixedSize()
+            WavyLine()
+                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .frame(height: 8)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isHeader)
     }
 }

@@ -3,7 +3,7 @@ import SwiftData
 import SwiftUI
 import WamuCore
 
-/// Your photo and color. The photo appears next to every comment you leave; the color marks what you paid in Together.
+/// Your photo, shown next to every note you leave.
 struct ProfileView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
@@ -19,8 +19,7 @@ struct ProfileView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     photoSection(me: me, swatch: colors.mine)
-                    colorSection(mine: colors.mine, partner: colors.partner)
-                    Text("Your bank accounts stay on Me. \(partnerFirst) sees joint accounts, anything you split, and your comments.")
+                    Text("Your own accounts stay private. \(partnerFirst) sees the accounts you share and your notes on transactions.")
                         .font(.footnote)
                         .foregroundStyle(Color.wamuMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,8 +57,8 @@ struct ProfileView: View {
     private func photoSection(me: Person?, swatch: PersonPalette.Swatch) -> some View {
         VStack(spacing: 12) {
             PhotosPicker(selection: $pickedItem, matching: .images, photoLibrary: .shared()) {
-                PersonAvatar(name: session.myName, photo: me?.avatarData, color: Color(hexString: swatch.hex),
-                             softColor: Color(hexString: swatch.softHex), size: 112)
+                PersonAvatar(name: session.myName, photo: me?.avatarData, color: Household.palette(session: session).mine,
+                             softColor: Household.palette(session: session).mineSoft, size: 112)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: isSaving ? "hourglass" : "camera.fill")
                             .font(.system(size: 16, weight: .semibold))
@@ -72,7 +71,7 @@ struct ProfileView: View {
             }
             .accessibilityLabel(me?.avatarData == nil ? "Add a photo" : "Change photo")
             Text(session.myName)
-                .font(.title2.weight(.heavy))
+                .font(WamuFont.hero(28))
                 .foregroundStyle(Color.wamuInk)
             Text("Your photo shows next to every comment you leave")
                 .font(.footnote)
@@ -87,43 +86,5 @@ struct ProfileView: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private func colorSection(mine: PersonPalette.Swatch, partner: PersonPalette.Swatch) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Your color").font(.headline).foregroundStyle(Color.wamuInk)
-                Text("Marks what you paid in Together").font(.footnote).foregroundStyle(Color.wamuMuted)
-            }
-            HStack(spacing: 10) {
-                ForEach(PersonPalette.all, id: \.hex) { swatch in
-                    let taken = swatch == partner
-                    let selected = swatch == mine
-                    Button {
-                        Task { await model.updateProfile(color: swatch.hex) }
-                    } label: {
-                        Circle()
-                            .fill(Color(hexString: swatch.hex))
-                            .padding(4)
-                            .frame(width: Metrics.minTouch, height: Metrics.minTouch)
-                            .overlay(Circle().stroke(selected ? Color.wamuNavy : Color.wamuLine, lineWidth: selected ? 3 : 1))
-                            .opacity(taken ? 0.3 : 1)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(taken)
-                    .accessibilityLabel(taken ? "\(swatch.name), \(partnerFirst)'s color" : swatch.name)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            HStack(spacing: 8) {
-                PersonAvatar(name: session.partnerName ?? "Partner", photo: people.first { !$0.isMe }?.avatarData,
-                             color: Color(hexString: partner.hex), softColor: Color(hexString: partner.softHex), size: 24)
-                Text("\(partner.name) is \(partnerFirst)'s, so it's taken")
-                    .font(.footnote)
-                    .foregroundStyle(Color.wamuInk)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .wamuCard(padding: 16)
     }
 }
