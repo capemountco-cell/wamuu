@@ -188,3 +188,54 @@ struct EmptyStateView: View {
         .frame(maxWidth: .infinity)
     }
 }
+
+/// A soft wavy rule, drawn as a repeating curve across the available width.
+struct WavyLine: Shape {
+    var wavelength: CGFloat = 14
+    var amplitude: CGFloat = 1.6
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let midY = rect.midY
+        let half = wavelength / 2
+        path.move(to: CGPoint(x: rect.minX, y: midY))
+        var x = rect.minX
+        var up = true
+        while x < rect.maxX {
+            let end = min(x + half, rect.maxX)
+            let control = CGPoint(x: (x + end) / 2, y: midY + (up ? -amplitude : amplitude) * 2)
+            path.addQuadCurve(to: CGPoint(x: end, y: midY), control: control)
+            x = end
+            up.toggle()
+        }
+        return path
+    }
+}
+
+/// Day header for transaction lists: the date centred between two wavy rules.
+/// Today is bold and dark; other days are a quieter grey.
+struct DayDivider: View {
+    var title: String
+    var emphasized = false
+
+    var body: some View {
+        HStack(spacing: 14) {
+            WavyLine()
+                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .frame(height: 8)
+            Text(title)
+                .font(.system(size: 15, weight: emphasized ? .bold : .medium))
+                .foregroundStyle(emphasized ? Color.wamuInk : Color.wamuMuted)
+                .lineLimit(1)
+                .fixedSize()
+            WavyLine()
+                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .frame(height: 8)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isHeader)
+    }
+}

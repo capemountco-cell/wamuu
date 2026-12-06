@@ -126,10 +126,9 @@ struct ActivityView: View {
                             }
                         }
                     } header: {
-                        Text(day > Date.now ? "Upcoming" : (items.allSatisfy(\.pending) ? "Pending" : DayFormat.header(day)))
-                            .emberMonoLabel()
+                        DayDivider(title: day > Date.now ? "Upcoming" : (items.allSatisfy(\.pending) ? "Pending" : DayFormat.header(day)),
+                                   emphasized: day <= Date.now && !items.allSatisfy(\.pending) && Calendar.current.isDateInToday(day))
                             .textCase(nil)
-                            .padding(.leading, 6)
                     }
                 }
             }
