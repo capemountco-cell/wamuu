@@ -148,13 +148,14 @@ struct ActivityView: View {
 
     /// Checking and savings: the accounts a running balance makes sense for.
     private var cashAccounts: [BankAccount] {
-        accounts.filter { $0.kind == .checking || $0.kind == .savings }
+        let myId = session.myId
+        return accounts.filter { $0.kind == .checking || $0.kind == .savings }
             .sorted { lhs, rhs in
                 // Shared checking first, then yours, then the rest.
                 func rank(_ account: BankAccount) -> Int {
                     if account.kind != .checking { return 3 }
                     if account.isJoint { return 0 }
-                    return account.ownerId == session.myId ? 1 : 2
+                    return account.ownerId == myId ? 1 : 2
                 }
                 return rank(lhs) == rank(rhs) ? lhs.name < rhs.name : rank(lhs) < rank(rhs)
             }
