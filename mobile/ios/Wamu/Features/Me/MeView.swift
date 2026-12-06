@@ -604,7 +604,7 @@ struct ConnectBankCard: View {
                 Task { await model.linkBank() }
             } label: {
                 if model.isLinking {
-                    ProgressView().tint(Color.wamuCream)
+                    ProgressView().tint(Color(hex: 0xF3F3F4))
                 } else {
                     Label("Connect with Plaid", systemImage: "lock.fill")
                 }

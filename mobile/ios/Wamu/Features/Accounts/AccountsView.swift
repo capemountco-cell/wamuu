@@ -201,7 +201,8 @@ struct AccountRow: View {
 
 enum InstitutionColor {
     static func color(for name: String) -> Color {
-        let palette: [UInt32] = [0x1F5FAD, 0xC8102E, 0x5B2A86, 0x00704A, 0x0B6E99, 0xD35400, 0x2C3E50, 0x8E44AD]
+        // Graphite shades only: banks are told apart by their initial, not by brand colour.
+        let palette: [UInt32] = [0x16171A, 0x3A3B40, 0x5A5B62, 0x2A2B30, 0x46474D]
         let hash = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0x7FFF_FFFF }
         return Color(hex: palette[hash % palette.count])
     }

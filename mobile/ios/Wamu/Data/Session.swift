@@ -32,6 +32,12 @@ final class Session {
     var depositMinimum: Double { didSet { defaults.set(depositMinimum, forKey: Keys.depositMinimum) } }
     /// Joint view with your partner. Off by default: WAMU is a private banking app until you turn it on.
     var jointEnabled: Bool { didSet { defaults.set(jointEnabled, forKey: Keys.jointEnabled) } }
+    /// Splitting charges and tracking who owes whom. Off by default: shared money is simply joint.
+    var splittingEnabled: Bool { didSet { defaults.set(splittingEnabled, forKey: Keys.splittingEnabled) } }
+    /// A push each time I spend or get paid.
+    var notifyMyActivity: Bool { didSet { defaults.set(notifyMyActivity, forKey: Keys.notifyMyActivity) } }
+    /// A push each time my partner spends or gets paid on an account I can see.
+    var notifyPartnerActivity: Bool { didSet { defaults.set(notifyPartnerActivity, forKey: Keys.notifyPartnerActivity) } }
     /// When each bank account first appeared on this phone. History from before then never notifies.
     var accountsFirstSeen: [String: Date] {
         didSet { defaults.set(accountsFirstSeen.mapValues(\.timeIntervalSince1970), forKey: Keys.accountsFirstSeen) }
@@ -56,6 +62,9 @@ final class Session {
         notifyDeposits = defaults.object(forKey: Keys.notifyDeposits) as? Bool ?? true
         depositMinimum = defaults.object(forKey: Keys.depositMinimum) as? Double ?? 0
         jointEnabled = defaults.bool(forKey: Keys.jointEnabled)
+        splittingEnabled = defaults.bool(forKey: Keys.splittingEnabled)
+        notifyMyActivity = defaults.object(forKey: Keys.notifyMyActivity) as? Bool ?? true
+        notifyPartnerActivity = defaults.object(forKey: Keys.notifyPartnerActivity) as? Bool ?? true
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]
         accountsFirstSeen = seen.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -115,6 +124,9 @@ final class Session {
         static let depositMinimum = "wamu.depositMinimum"
         static let accountsFirstSeen = "wamu.accountsFirstSeen"
         static let jointEnabled = "wamu.jointEnabled"
+        static let splittingEnabled = "wamu.splittingEnabled"
+        static let notifyMyActivity = "wamu.notifyMyActivity"
+        static let notifyPartnerActivity = "wamu.notifyPartnerActivity"
     }
 }
 

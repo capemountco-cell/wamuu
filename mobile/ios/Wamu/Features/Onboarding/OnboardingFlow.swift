@@ -75,7 +75,7 @@ struct OnboardingFlow: View {
                 Task { await startLive() }
             } label: {
                 if isWorking {
-                    ProgressView().tint(Color.wamuCream)
+                    ProgressView().tint(Color(hex: 0xF3F3F4))
                 } else {
                     Text(isJoining ? "Join household" : "Create household")
                 }

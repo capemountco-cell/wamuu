@@ -9,6 +9,7 @@ struct SettingsView: View {
     @Query private var accounts: [BankAccount]
     @State private var serverStatus: String?
     @State private var confirmSignOut = false
+    @State private var showProfile = false
 
     var body: some View {
         @Bindable var session = session
@@ -25,7 +26,11 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 10)
-                    .listRowBackground(SilverGradient())
+                    Button {
+                        showProfile = true
+                    } label: {
+                        Label("Your photo", systemImage: "person.crop.circle")
+                    }
                 }
 
                 Section {
@@ -77,8 +82,41 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Smart alert notifications", isOn: $session.notifyAlerts)
-                    Toggle("Partner message notifications", isOn: $session.notifyMessages)
+                    Toggle(isOn: $session.notifyMyActivity) {
+                        settingLabel("My activity", "A push each time you spend or get paid")
+                    }
+                    Toggle(isOn: $session.notifyPartnerActivity) {
+                        settingLabel("\(partnerFirst)'s activity",
+                                     session.jointEnabled ? "A push each time \(partnerFirst) spends or gets paid on an account you share"
+                                                          : "Turn on the joint view to see \(partnerFirst)'s activity")
+                    }
+                    .disabled(!session.jointEnabled)
+                    Toggle(isOn: $session.notifyAlerts) {
+                        settingLabel("Money alerts", "Tight days, odd charges and bills due")
+                    }
+                    Toggle(isOn: $session.notifyMessages) {
+                        settingLabel("Notes", "When \(partnerFirst) writes on a transaction")
+                    }
+                } header: {
+                    Text("Notifications")
+                }
+                .tint(.wamuNavy)
+
+                Section {
+                    Toggle(isOn: $session.splittingEnabled) {
+                        settingLabel("Splitting", session.splittingEnabled
+                                     ? "On: split charges and track who owes whom"
+                                     : "Off: everything you share is joint")
+                    }
+                    .disabled(!session.jointEnabled)
+                } header: {
+                    Text("Shared money")
+                } footer: {
+                    Text("Most couples share everything, so splitting starts off. Turn it on only if you keep a running tab of who owes whom.")
+                }
+                .tint(.wamuNavy)
+
+                Section {
                     Toggle("Deposit notifications", isOn: $session.notifyDeposits)
                         .onChange(of: session.notifyDeposits) { _, _ in model.evaluateAlerts(notify: false) }
                     if session.notifyDeposits {
@@ -102,7 +140,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 4)
                 } header: {
-                    Text("Alerts")
+                    Text("Alert details")
                 } footer: {
                     Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
                 }
@@ -139,6 +177,7 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+            .sheet(isPresented: $showProfile) { ProfileView() }
             .confirmationDialog("Are you sure?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button(session.mode == .demo ? "Leave sample household" : "Sign out and remove my bank connections", role: .destructive) {
                     Task {
@@ -149,6 +188,19 @@ struct SettingsView: View {
             } message: {
                 Text(session.mode == .demo ? "Sample data will be cleared from this phone." : "This removes your bank connections and data from this phone and from the WAMU server.")
             }
+        }
+    }
+
+    private var partnerFirst: String {
+        session.partnerName?.split(separator: " ").first.map(String.init) ?? "Partner"
+    }
+
+    private func settingLabel(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(detail)
+                .font(.footnote)
+                .foregroundStyle(Color.wamuMuted)
         }
     }
 

@@ -311,6 +311,9 @@ final class AppModel {
 
         let allTxns = (try? context.fetch(FetchDescriptor<Txn>())) ?? []
         var existingTxns = Dictionary(uniqueKeysWithValues: allTxns.map { ($0.id, $0) })
+        // Pending charges already announced; their posted copies arrive under new ids and stay quiet.
+        let announcedPending = allTxns.filter(\.pending)
+        var activity: [Txn] = []
         for dto in feed.transactions {
             let date = WireDates.day(dto.date) ?? .now
             let merchant = dto.merchantName.flatMap { $0.isEmpty ? nil : $0 } ?? MerchantNormalizer.displayName(dto.name)
@@ -334,7 +337,12 @@ final class AppModel {
                 txn.settled = dto.settled ?? false
                 context.insert(txn)
                 existingTxns[dto.id] = txn
+                if !dto.pending, announcedPending.contains(where: { Self.isPostedCopy(txn, of: $0) }) { continue }
+                activity.append(txn)
             }
+        }
+        if notify, hadCursor {
+            postActivity(activity)
         }
 
         let allMessages = (try? context.fetch(FetchDescriptor<ThreadMessage>())) ?? []
@@ -361,6 +369,46 @@ final class AppModel {
         try? context.save()
         revision += 1
         return hadCursor && appeared
+    }
+
+    /// A push for each new charge or deposit, mine or my partner's, as Settings allows.
+    /// Only news: never history from a freshly linked account, never moves between accounts,
+    /// and at most three per sync with the rest summed up in one.
+    private func postActivity(_ new: [Txn]) {
+        guard session.mode == .live, session.notifyMyActivity || session.notifyPartnerActivity else { return }
+        let calendar = Calendar.current
+        let owners = Dictionary(accounts().map { ($0.id, $0.ownerId) }, uniquingKeysWith: { first, _ in first })
+        let fresh = new.filter { txn -> Bool in
+            guard txn.category != "Transfer", let owner = owners[txn.accountId] else { return false }
+            guard let firstSeen = session.accountsFirstSeen[txn.accountId],
+                  let firstNewDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: firstSeen)) else { return false }
+            guard txn.date >= firstNewDay, Date.now.timeIntervalSince(txn.date) <= 3 * 86_400 else { return false }
+            return owner == session.myId ? session.notifyMyActivity : (session.jointEnabled && session.notifyPartnerActivity)
+        }
+        .sorted { $0.date > $1.date }
+        for txn in fresh.prefix(3) {
+            let mine = owners[txn.accountId] == session.myId
+            let who = mine ? "You" : (session.partnerName?.split(separator: " ").first.map(String.init) ?? "Your partner")
+            let title: String
+            if txn.amount < 0 {
+                title = "\(who) got \(Money.format(-txn.amount))"
+            } else {
+                title = "\(who) spent \(Money.format(txn.amount))"
+            }
+            let body = txn.amount < 0 ? "From \(txn.merchant)" : "At \(txn.merchant) · \(txn.category)"
+            NotificationService.shared.post(id: "activity-\(txn.id)", title: title, body: body, transactionId: txn.id,
+                                            thread: mine ? "activity-mine" : "activity-partner")
+        }
+        if fresh.count > 3 {
+            NotificationService.shared.post(id: "activity-more-\(Int(Date.now.timeIntervalSince1970))",
+                                            title: "\(fresh.count - 3) more transactions", body: "Open WAMU to see them.", thread: "activity-mine")
+        }
+    }
+
+    /// The posted version of a pending charge: same account and amount, a few days apart.
+    static func isPostedCopy(_ posted: Txn, of pending: Txn) -> Bool {
+        posted.accountId == pending.accountId && abs(posted.amount - pending.amount) < 0.005
+            && abs(posted.date.timeIntervalSince(pending.date)) <= 7 * 86_400
     }
 
     /// Drops accounts this person can no longer see, with their transactions, threads and alerts.

@@ -2,39 +2,36 @@ import Charts
 import SwiftUI
 import WamuCore
 
-/// Building blocks for the dark "Ember" layout: flat charcoal cards, glowing category dots,
-/// monospaced figures and two-tone headings.
+/// Shared building blocks: frosted cards, small signal dots, monospaced figures and two-tone headings.
+///
+/// Colour carries meaning only. `yellow`, `green` and `red` are the three signals (bronze = worth a
+/// look, sage = fine or money in, oxblood = act now). Categories are told apart by shades of graphite.
 enum EmberPalette {
-    static let yellow = Color(hex: 0xF2C14E)
-    static let green = Color(hex: 0x5FD39A)
-    static let blue = Color(hex: 0x6AA8F7)
-    static let pink = Color(hex: 0xF06BB4)
-    static let purple = Color(hex: 0xA88BF7)
-    static let orange = Color(hex: 0xF59A5B)
-    static let teal = Color(hex: 0x4FD1C5)
-    static let red = Color(hex: 0xF07A6A)
-    static let grey = Color(hex: 0x8A8A92)
+    // Text-safe shades (4.5:1 on white), so these work for labels as well as dots.
+    static let yellow = Color.wamuGold
+    static let green = Color.wamuGreen
+    static let red = Color.wamuRed
+    static let grey = Color(hex: 0x84858C)
 
-    static let selectedFill = Color(hex: 0x26262B)
-    static let selectedLine = Color(hex: 0x3A3A40)
+    /// Graphite to silver, one shade per category so charts stay readable without hue.
+    static let shades: [Color] = [Color(hex: 0x16171A), Color(hex: 0x3A3B40), Color(hex: 0x5A5B62), Color(hex: 0x84858C), Color(hex: 0xA9AAB0)]
+
+    static let selectedFill = Color.white
+    static let selectedLine = Color(hex: 0xDCDDE0)
 
     static func color(for category: String) -> Color {
         switch category {
-        case "Groceries": return yellow
-        case "Dining": return green
-        case "Bills & Utilities", "Housing": return blue
-        case "Shopping": return pink
-        case "Subscriptions", "Entertainment": return purple
-        case "Transport", "Travel": return orange
-        case "Health": return teal
         case "Income": return green
-        case "Transfer", "Loan Payments": return grey
-        default: return grey
+        case "Groceries", "Housing": return shades[0]
+        case "Dining", "Bills & Utilities": return shades[1]
+        case "Shopping", "Subscriptions", "Entertainment": return shades[2]
+        case "Transport", "Travel", "Health": return shades[3]
+        default: return shades[4]
         }
     }
 }
 
-/// A small coloured dot with a soft halo, used in place of category icons.
+/// A small flat dot, used in place of category icons. Kept under its old name; it no longer glows.
 struct GlowDot: View {
     var color: Color
     var size: CGFloat = 10
@@ -43,8 +40,6 @@ struct GlowDot: View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
-            .shadow(color: color.opacity(0.85), radius: size * 0.6)
-            .shadow(color: color.opacity(0.45), radius: size * 1.4)
             .accessibilityHidden(true)
     }
 }
@@ -56,8 +51,9 @@ struct EmberCardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
+            .background(Color.wamuCard.opacity(0.78), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.95), lineWidth: 1))
+            .shadow(color: Color(hex: 0x1E1E28).opacity(0.05), radius: 15, y: 10)
     }
 }
 
@@ -66,15 +62,16 @@ extension View {
         modifier(EmberCardModifier(padding: padding))
     }
 
-    /// Lowercase monospaced label, e.g. "pending" or "where it went · december".
+    /// Small uppercase, widely spaced monospaced label, e.g. "PENDING" or "NEXT UP".
     func emberMonoLabel() -> some View {
-        font(WamuFont.mono(12, weight: .medium))
-            .foregroundStyle(Color.wamuDim)
-            .textCase(.lowercase)
+        font(WamuFont.mono(10.5, weight: .medium))
+            .tracking(1.4)
+            .foregroundStyle(Color.wamuMuted)
+            .textCase(.uppercase)
     }
 }
 
-/// "December 2026" with the second part dimmed.
+/// "December 2026" with the second part dimmed, set in the serif.
 struct EmberHeading: View {
     var primary: String
     var secondary: String = ""
@@ -82,9 +79,8 @@ struct EmberHeading: View {
 
     var body: some View {
         (Text(primary).foregroundStyle(Color.wamuInk)
-            + Text(secondary.isEmpty ? "" : " " + secondary).foregroundStyle(Color.wamuDim))
-            .font(.system(size: size, weight: .medium))
-            .tracking(-0.8)
+            + Text(secondary.isEmpty ? "" : " " + secondary).foregroundStyle(Color(hex: 0x84858C)))
+            .font(WamuFont.serif(size))
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
@@ -101,7 +97,7 @@ struct EmberScreenLabel: View {
             .foregroundStyle(Color.wamuInk)
             .padding(.horizontal, 14)
             .frame(height: 38)
-            .background(Color.wamuCard, in: Capsule())
+            .background(Color.white, in: Capsule())
             .overlay(Capsule().stroke(Color.wamuLine, lineWidth: 1))
     }
 }
@@ -161,11 +157,11 @@ struct EmberCardGraphic: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(LinearGradient(colors: [Color(hex: 0x2E2E34), Color(hex: 0x141416)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .fill(LinearGradient(colors: [Color(hex: 0xFFFFFF), Color(hex: 0xC4C5CA)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white.opacity(0.9), lineWidth: 1))
             .overlay(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(hex: 0xD9C27A), Color(hex: 0x8C7A44)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .fill(LinearGradient(colors: [Color(hex: 0xE6E7E9), Color(hex: 0x9A9BA1)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 22, height: 16)
                     .padding(12)
             }
@@ -183,7 +179,7 @@ struct EmberCardGraphic: View {
             }
             .frame(width: 128, height: 82)
             .rotationEffect(.degrees(-12))
-            .shadow(color: .black.opacity(0.5), radius: 14, y: 10)
+            .shadow(color: .black.opacity(0.12), radius: 14, y: 10)
             .accessibilityHidden(true)
     }
 }
@@ -221,7 +217,7 @@ struct SpendCurve: Identifiable {
             .sorted { $0.total > $1.total }
             .prefix(limit)
         let sigma = 1.6
-        return top.map { entry in
+        return top.map { entry -> SpendCurve in
             var points: [Point] = []
             for day in 1...daysInMonth {
                 var value = 0.0
@@ -232,6 +228,13 @@ struct SpendCurve: Identifiable {
                 points.append(Point(day: day, value: value))
             }
             return SpendCurve(category: entry.category, color: EmberPalette.color(for: entry.category), total: entry.total, points: points)
+        }
+        .enumerated()
+        .map { index, curve -> SpendCurve in
+            // Rank, not category, picks the shade, so the curves on one chart never share a grey.
+            var shaded = curve
+            shaded.color = EmberPalette.shades[min(index, EmberPalette.shades.count - 1)]
+            return shaded
         }
     }
 }
@@ -246,7 +249,7 @@ struct SpendCurvesChart: View {
                 ForEach(curve.points) { point in
                     AreaMark(x: .value("Day", point.day), y: .value("Spent", point.value), series: .value("Category", curve.category), stacking: .unstacked)
                         .interpolationMethod(.catmullRom)
-                        .foregroundStyle(LinearGradient(colors: [curve.color.opacity(0.28), curve.color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(LinearGradient(colors: [curve.color.opacity(0.12), curve.color.opacity(0)], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Day", point.day), y: .value("Spent", point.value), series: .value("Category", curve.category))
                         .interpolationMethod(.catmullRom)
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
@@ -268,7 +271,6 @@ struct SpendCurvesChart: View {
                 }
             }
         }
-        .shadow(color: .white.opacity(0.06), radius: 6)
         .accessibilityLabel("Spending by category this month")
     }
 

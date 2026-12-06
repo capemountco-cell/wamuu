@@ -9,11 +9,12 @@ struct Household {
     var partnerName: String
     var colors: PersonColors
 
+    /// People are told apart by lightness, not hue: you in graphite, your partner in silver.
+    /// Profile colour picks from older versions are ignored on purpose.
     @MainActor
     static func palette(session: Session) -> PersonColors {
-        let resolved = PersonPalette.resolve(mine: session.myColorHex, partner: session.partnerColorHex)
-        return PersonColors(mine: Color(hexString: resolved.mine.hex), mineSoft: Color(hexString: resolved.mine.softHex),
-                            partner: Color(hexString: resolved.partner.hex), partnerSoft: Color(hexString: resolved.partner.softHex))
+        PersonColors(mine: Color(hex: 0x16171A), mineSoft: Color(hex: 0xE6E7E9),
+                     partner: Color(hex: 0x6A6B72), partnerSoft: Color(hex: 0xF3F3F4))
     }
 
     @MainActor
@@ -58,7 +59,7 @@ struct PersonColors {
         switch ownership {
         case .mine: return mine
         case .partner: return partner
-        case .joint: return .wamuGold
+        case .joint: return Color(hex: 0x3A3B40)
         }
     }
 
@@ -66,7 +67,7 @@ struct PersonColors {
         switch ownership {
         case .mine: return mineSoft
         case .partner: return partnerSoft
-        case .joint: return .wamuGoldSoft
+        case .joint: return Color(hex: 0xECECEE)
         }
     }
 }
@@ -92,65 +93,110 @@ enum DayFormat {
 struct TransactionRow: View {
     var txn: Txn
     var household: Household
-    var isFlagged = false
+    /// A short note from an open alert on this charge, e.g. "Charged twice?". Shown in its signal colour.
+    var flag: TransactionFlag?
     var showOwner = true
+
+    init(txn: Txn, household: Household, isFlagged: Bool = false, flag: TransactionFlag? = nil, showOwner: Bool = true) {
+        self.txn = txn
+        self.household = household
+        self.flag = flag ?? (isFlagged ? TransactionFlag(text: "Worth a look", isUrgent: false) : nil)
+        self.showOwner = showOwner
+    }
 
     var body: some View {
         let owner = household.ownership(txn)
         let isIncome = txn.amount < 0
-        HStack(spacing: 14) {
-            GlowDot(color: EmberPalette.color(for: txn.category), size: 9)
-                .frame(width: 14)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(txn.merchant)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.wamuInk)
-                        .lineLimit(1)
-                    if isFlagged {
-                        Circle()
-                            .fill(EmberPalette.red)
-                            .frame(width: 6, height: 6)
-                            .accessibilityLabel("Flagged")
-                    }
-                }
-                Text(subline(owner: owner))
-                    .font(WamuFont.mono(12))
-                    .foregroundStyle(Color.wamuDim)
+        HStack(spacing: 12) {
+            Text(String(InitialsTile.initials(txn.merchant).prefix(1)))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color(hex: 0x3A3B40))
+                .frame(width: 40, height: 40)
+                .background(Color(hex: 0xEDEDEF), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(txn.merchant)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Color.wamuInk)
                     .lineLimit(1)
+                if let flag {
+                    Text(flagLine(flag, owner: owner))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(flag.isUrgent ? Color.wamuRed : Color.wamuGold)
+                        .lineLimit(1)
+                } else {
+                    Text(subline(owner: owner))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.wamuMuted)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 4) {
+            VStack(alignment: .trailing, spacing: 3) {
                 Text(Money.formatSigned(transactionAmount: txn.amount))
-                    .font(WamuFont.mono(15, weight: .medium))
-                    .foregroundStyle(isIncome ? EmberPalette.green : Color.wamuInk)
+                    .font(.system(size: 15, weight: isIncome ? .semibold : .medium).monospacedDigit())
+                    .foregroundStyle(isIncome ? Color.wamuGreen : Color.wamuInk)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     if txn.messageCount > 0 {
                         Label("\(txn.messageCount)", systemImage: txn.unreadCount > 0 ? "bubble.left.fill" : "bubble.left")
-                            .font(WamuFont.mono(11, weight: .medium))
-                            .foregroundStyle(txn.unreadCount > 0 ? EmberPalette.red : Color.wamuDim)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(txn.unreadCount > 0 ? Color.wamuInk : Color.wamuMuted)
                             .labelStyle(.titleAndIcon)
                     }
                     if txn.reviewed {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(EmberPalette.green)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.wamuMuted)
                             .accessibilityLabel("Reviewed")
                     }
                 }
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .frame(minHeight: 56)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
+    private func flagLine(_ flag: TransactionFlag, owner: Ownership) -> String {
+        showOwner ? "\(flag.text) · \(household.label(owner))" : flag.text
+    }
+
     private func subline(owner: Ownership) -> String {
         var parts = [txn.category]
         if showOwner { parts.append(household.label(owner)) }
-        if txn.pending { parts.append("pending") }
+        if txn.pending { parts.append("Pending") }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// What an open alert says about one charge, for its row in Activity.
+struct TransactionFlag: Equatable {
+    var text: String
+    var isUrgent: Bool
+
+    /// The most pressing open alert for each transaction, worded for a list row.
+    @MainActor
+    static func index(_ alerts: [StoredAlert]) -> [String: TransactionFlag] {
+        var result: [String: TransactionFlag] = [:]
+        for alert in alerts {
+            guard let id = alert.transactionId else { continue }
+            let flag = TransactionFlag(text: rowText(alert.kind), isUrgent: alert.urgent)
+            if let existing = result[id], existing.isUrgent || !flag.isUrgent { continue }
+            result[id] = flag
+        }
+        return result
+    }
+
+    static func rowText(_ kind: SmartAlertKind) -> String {
+        switch kind {
+        case .duplicateCharge: return "Charged twice?"
+        case .priceIncrease: return "Price went up"
+        case .newSubscription: return "New subscription"
+        case .unusualCharge: return "Larger than usual"
+        case .deposit: return "Deposit"
+        default: return "Worth a look"
+        }
     }
 }

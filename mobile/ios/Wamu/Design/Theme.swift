@@ -15,44 +15,62 @@ extension Color {
         self.init(hex: UInt32(digits, radix: 16) ?? 0x111827)
     }
 
-    // Dark palette: near-black pages, charcoal cards with thin outlines, and one
-    // glowing colour per spending category.
-    /// Page background.
-    static let wamuCream = Color(hex: 0x0E0E10)
+    // Graphite & silver: a brushed-silver page, frosted white cards and graphite ink.
+    // Colour is only ever a signal, shown as a small dot or as text, never as a filled card:
+    // sage = fine or money in, bronze = worth a look, oxblood = act now.
+    /// Page background (the top of the silver gradient).
+    static let wamuCream = Color(hex: 0xF3F3F4)
     /// Card surface.
-    static let wamuCard = Color(hex: 0x18181B)
-    /// Primary actions. Near-black, like the rest of the ink.
-    static let wamuNavy = Color(hex: 0x2C2C31)
-    /// Warnings. Dark enough for small text on white.
-    static let wamuRed = Color(hex: 0xF07A6A)
-    static let wamuRedDeep = Color(hex: 0xD9604F)
-    static let wamuRedSoft = Color(hex: 0x2A1A19)
+    static let wamuCard = Color(hex: 0xFFFFFF)
+    /// Primary actions: graphite.
+    static let wamuNavy = Color(hex: 0x16171A)
+    /// Act now: oxblood. Dark enough for small text on white.
+    static let wamuRed = Color(hex: 0x9B2F2A)
+    static let wamuRedDeep = Color(hex: 0x7E2420)
+    static let wamuRedSoft = Color(hex: 0xF4E9E8)
     /// Primary text.
-    static let wamuInk = Color(hex: 0xF4F4F5)
+    static let wamuInk = Color(hex: 0x16171A)
     /// Secondary text.
-    static let wamuMuted = Color(hex: 0xA1A1A8)
-    static let wamuLine = Color(hex: 0x2A2A2F)
-    static let wamuGreen = Color(hex: 0x6FCF97)
-    static let wamuGreenSoft = Color(hex: 0x15241C)
-    /// Default partner color; the real one comes from the household (see `PersonColors`).
-    static let wamuPartner = Color(hex: 0x8B93F8)
-    /// Joint accounts.
-    static let wamuGold = Color(hex: 0xE8B35C)
-    static let wamuGoldSoft = Color(hex: 0x2A2316)
+    static let wamuMuted = Color(hex: 0x5A5B62)
+    static let wamuLine = Color(hex: 0xE4E5E8)
+    /// Fine, or money coming in: muted sage.
+    static let wamuGreen = Color(hex: 0x2F6B4F)
+    static let wamuGreenDot = Color(hex: 0x3C8462)
+    static let wamuGreenSoft = Color(hex: 0xE7EFEA)
+    /// Partner marks stay neutral: people are told apart by name and initials, not hue.
+    static let wamuPartner = Color(hex: 0x6A6B72)
+    /// Worth a look: bronze. `wamuGold` is the text shade, `wamuGoldDot` the dot.
+    static let wamuGold = Color(hex: 0x8A6420)
+    static let wamuGoldDot = Color(hex: 0xB08433)
+    static let wamuGoldSoft = Color(hex: 0xF4EEE3)
     /// Quiet fills: segmented tracks, chips.
-    static let wamuSection = Color(hex: 0x222226)
-    /// Secondary text in heroes and glow cards.
-    static let wamuSilverText = Color(hex: 0x8A8A92)
-    /// Glow card border.
-    static let wamuGlowLine = Color(hex: 0x2A2A2F)
-    /// The grey of bottom panels.
-    static let wamuPanel = Color(hex: 0x0E0E10)
-    static let wamuLink = Color(hex: 0x8AB4F8)
-    /// The grey second word of a heading, like the year in "December 2026".
-    static let wamuDim = Color(hex: 0x6E6E76)
+    static let wamuSection = Color(hex: 0xDCDDE0)
+    /// Secondary text in heroes and cards.
+    static let wamuSilverText = Color(hex: 0x5A5B62)
+    /// Card border.
+    static let wamuGlowLine = Color(hex: 0xE4E5E8)
+    /// Sheets and forms.
+    static let wamuPanel = Color(hex: 0xEDEEF0)
+    static let wamuLink = Color(hex: 0x3A3B40)
+    /// Tertiary text, like the year in "December 2026".
+    static let wamuDim = Color(hex: 0x6A6B72)
+    /// Future, not-yet-relevant marks such as forecast days after payday.
+    static let wamuSilver = Color(hex: 0xC4C5CA)
     /// Flat card tints for feature tiles.
-    static let wamuTintBlue = Color(hex: 0x161C26)
-    static let wamuTintLilac = Color(hex: 0x1C1828)
+    static let wamuTintBlue = Color(hex: 0xF6F6F7)
+    static let wamuTintLilac = Color(hex: 0xF6F6F7)
+}
+
+/// The brushed-silver page: light at the top, a little deeper toward the bottom.
+struct SilverPage: View {
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: Color(hex: 0xF3F3F4), location: 0),
+            .init(color: Color(hex: 0xE6E7E9), location: 0.6),
+            .init(color: Color(hex: 0xDCDDE0), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea()
+    }
 }
 
 enum WamuFont {
@@ -68,6 +86,11 @@ enum WamuFont {
     /// Small figures and labels: deltas, masks, counts.
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
+    }
+
+    /// Big amounts and screen titles: a quiet serif, for the high-end feel.
+    static func serif(_ size: CGFloat) -> Font {
+        .system(size: size, weight: .regular, design: .serif)
     }
 
     /// Hairline weights vanish on white and heavy ones shout; keep between medium and semibold.
@@ -93,21 +116,60 @@ struct CardBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.35), radius: 12, y: 8)
+            .background(Color.wamuCard.opacity(0.78), in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.white.opacity(0.95), lineWidth: 1))
+            .shadow(color: Color(hex: 0x1E1E28).opacity(0.06), radius: 15, y: 10)
     }
 }
 
-/// Periwinkle to sky to mint, for the few words on a screen that matter most.
+/// Graphite to soft grey, for the few words on a screen that matter most.
 enum WamuGradient {
     static var words: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0xF4F4F5), Color(hex: 0x9A9AA2)], startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [Color(hex: 0x16171A), Color(hex: 0x6A6B72)], startPoint: .leading, endPoint: .trailing)
     }
 
-    /// The round blue badge on glow cards.
+    /// The round graphite badge.
     static var badge: LinearGradient {
-        LinearGradient(colors: [Color(hex: 0x3A3A40), Color(hex: 0x1E1E22)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [Color(hex: 0x3A3B40), Color(hex: 0x16171A)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Polished silver, for the selected tab and small raised buttons.
+    static var silver: LinearGradient {
+        LinearGradient(colors: [Color(hex: 0xFFFFFF), Color(hex: 0xC4C5CA)], startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// A round, raised silver button holding one icon.
+struct SilverIconButton: View {
+    var symbol: String
+    var label: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color(hex: 0x3A3B40))
+                .frame(width: Metrics.minTouch, height: Metrics.minTouch)
+                .background(LinearGradient(colors: [.white, Color(hex: 0xECECEE)], startPoint: .top, endPoint: .bottom), in: Circle())
+                .overlay(Circle().stroke(Color.black.opacity(0.08), lineWidth: 1))
+                .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A small signal dot: sage, bronze or oxblood. No glow.
+struct SignalDot: View {
+    var color: Color
+    var size: CGFloat = 7
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -128,15 +190,15 @@ struct GlowBadge: View {
     }
 }
 
-/// The faint blue-to-lilac wash behind glow cards and heroes.
+/// The faint white-to-silver wash behind heroes and stat tiles.
 struct SilverGradient: View {
     var body: some View { SilverGradient.fill }
 
     /// The same gradient as a shape style, for `.background(_:in:)`.
     static var fill: LinearGradient {
         LinearGradient(stops: [
-            .init(color: Color(hex: 0x1C1C20), location: 0),
-            .init(color: Color(hex: 0x161618), location: 1),
+            .init(color: Color(hex: 0xFFFFFF), location: 0),
+            .init(color: Color(hex: 0xF3F3F4), location: 1),
         ], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
@@ -152,7 +214,7 @@ struct SilverCard<Content: View>: View {
             .foregroundStyle(Color.wamuInk)
             .background(SilverGradient.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuGlowLine, lineWidth: 1.5))
-            .shadow(color: Color.black.opacity(0.4), radius: 14, y: 10)
+            .shadow(color: Color(hex: 0x1E1E28).opacity(0.06), radius: 15, y: 10)
     }
 }
 
@@ -169,8 +231,8 @@ struct DarkChip: View {
         .foregroundStyle(Color.wamuMuted)
         .padding(.horizontal, 9)
         .frame(height: 22)
-        .background(Color(hex: 0x222226), in: Capsule())
-        .overlay(Capsule().stroke(Color(hex: 0x3A3A40), lineWidth: 1))
+        .background(Color(hex: 0xECECEE), in: Capsule())
+        .overlay(Capsule().stroke(Color(hex: 0xDCDDE0), lineWidth: 1))
     }
 }
 
@@ -187,16 +249,15 @@ struct InitialsTile: View {
             .foregroundStyle(colors.fg)
             .frame(width: 44, height: 44)
             .background(colors.bg, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Color(hex: 0x3A3A40), lineWidth: 1))
             .accessibilityHidden(true)
     }
 
     private var colors: (fg: Color, bg: Color) {
         switch tone {
-        case .neutral: return (Color(hex: 0xF4F4F5), Color(hex: 0x2C2C31))
-        case .good: return (Color(hex: 0x6FCF97), Color(hex: 0x15241C))
-        case .warn: return (Color(hex: 0xF07A6A), Color(hex: 0x2A1A19))
-        case .note: return (Color(hex: 0xE8B35C), Color(hex: 0x2A2316))
+        case .neutral: return (Color(hex: 0x3A3B40), Color(hex: 0xEDEDEF))
+        case .good: return (Color.wamuGreen, Color(hex: 0xEDEDEF))
+        case .warn: return (Color.wamuRed, Color(hex: 0xEDEDEF))
+        case .note: return (Color.wamuGold, Color(hex: 0xEDEDEF))
         }
     }
 
@@ -222,15 +283,15 @@ extension View {
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
-    var background: Color = Color(hex: 0xF4F4F5)
-    var foreground: Color = Color(hex: 0x0E0E10)
+    var background: Color = Color(hex: 0x16171A)
+    var foreground: Color = Color(hex: 0xF3F3F4)
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(.system(size: 16, weight: .medium))
             .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(background.opacity(configuration.isPressed ? 0.85 : 1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 54)
+            .background(background.opacity(configuration.isPressed ? 0.85 : 1), in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
@@ -242,7 +303,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(.system(size: 16, weight: .medium))
             .foregroundStyle(Color.wamuInk)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(configuration.isPressed ? Color(hex: 0x2C2C31) : Color(hex: 0x222226), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color(hex: 0x3A3A40), lineWidth: 1))
+            .background(configuration.isPressed ? Color(hex: 0xECECEE) : Color.white, in: Capsule())
+            .overlay(Capsule().stroke(Color(hex: 0xE2E3E6), lineWidth: 1))
     }
 }

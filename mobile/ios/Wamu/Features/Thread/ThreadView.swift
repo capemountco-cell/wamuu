@@ -22,7 +22,10 @@ struct ThreadView: View {
         _matches = Query(filter: #Predicate<Txn> { $0.id == transactionId })
     }
 
-    private let quickReplies = ["Looks right 👍", "What was this for?", "Can we cancel this?", "Let's split it"]
+    private var quickReplies: [String] {
+        let base = ["Looks right", "What was this for?", "Can we cancel this?"]
+        return session.splittingEnabled ? base + ["Let's split it"] : base
+    }
 
     var body: some View {
         let household = Household(accounts: accounts, session: session)
@@ -36,11 +39,11 @@ struct ThreadView: View {
                                 VStack(spacing: 6) {
                                     Image(systemName: "bubble.left.and.bubble.right")
                                         .font(.title)
-                                        .foregroundStyle(Color.wamuRed)
-                                    Text("Start the conversation")
+                                        .foregroundStyle(Color.wamuMuted)
+                                    Text("Add a note")
                                         .font(.headline)
                                         .foregroundStyle(Color.wamuInk)
-                                    Text("Ask about this charge, agree to cancel it, or just say thanks.")
+                                    Text("Ask about this charge, agree to cancel it, or leave a reminder for later.")
                                         .font(.subheadline)
                                         .foregroundStyle(Color.wamuMuted)
                                         .multilineTextAlignment(.center)
@@ -79,7 +82,7 @@ struct ThreadView: View {
                 }
                 .safeAreaInset(edge: .bottom) { composer(txn: txn) }
                 .toolbar {
-                    if household.ownership(txn) != .joint {
+                    if session.splittingEnabled, session.jointEnabled, household.ownership(txn) != .joint {
                         ToolbarItem(placement: .primaryAction) {
                             SplitMenu(txn: txn, tint: household.color(household.ownership(txn)))
                         }
@@ -91,7 +94,7 @@ struct ThreadView: View {
                             Label(txn.reviewed ? "Reviewed" : "Mark reviewed", systemImage: txn.reviewed ? "checkmark.circle.fill" : "checkmark.circle")
                                 .labelStyle(.titleAndIcon)
                         }
-                        .tint(txn.reviewed ? .wamuGreen : .wamuNavy)
+                        .tint(.wamuNavy)
                     }
                 }
                 .onAppear {
@@ -123,10 +126,12 @@ struct ThreadView: View {
         return VStack(spacing: 12) {
             CategoryIcon(category: txn.category, ownerColor: household.color(owner), size: 56)
             Text(txn.merchant)
-                .font(WamuFont.display(24, weight: .bold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(Color.wamuInk)
                 .multilineTextAlignment(.center)
-            AmountText(amount: txn.amount, size: 30)
+            Text(Money.formatSigned(transactionAmount: txn.amount))
+                .font(WamuFont.serif(44))
+                .foregroundStyle(txn.amount < 0 ? Color.wamuGreen : Color.wamuInk)
             HStack(spacing: 8) {
                 Tag(text: txn.category, color: CategoryPalette.color(for: txn.category))
                 Tag(text: household.label(owner), color: household.color(owner))
@@ -144,7 +149,8 @@ struct ThreadView: View {
             .multilineTextAlignment(.center)
             if let alert {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: alert.symbol).foregroundStyle(Color.wamuRed)
+                    SignalDot(color: alert.urgent ? Color.wamuRed : Color.wamuGoldDot, size: 8)
+                        .padding(.top, 5)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(alert.title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.wamuInk)
                         Text(alert.body).font(.footnote).foregroundStyle(Color.wamuMuted)
@@ -152,7 +158,7 @@ struct ThreadView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(Color.wamuRedSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color(hex: 0xF6F6F7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity)
@@ -182,7 +188,7 @@ struct ThreadView: View {
                 }
             }
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Message \(session.partnerName ?? "your partner")…", text: $draft, axis: .vertical)
+                TextField("Add a note…", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($composerFocused)
                     .padding(.horizontal, 16)
@@ -198,7 +204,7 @@ struct ThreadView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .background(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.wamuMuted.opacity(0.4) : Color.wamuRed, in: Circle())
+                        .background(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.wamuMuted.opacity(0.4) : Color.wamuNavy, in: Circle())
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Send")

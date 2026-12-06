@@ -50,10 +50,23 @@ CI (`.github/workflows/ios.yml`) runs on a GitHub macOS runner: `swift test` for
 the app tests on a simulator, then an unsigned Release build packaged as `WAMU.ipa` (Payload/Wamu.app zipped) and
 uploaded as the `WAMU-ipa` artifact. Install it with Sideloadly, which signs it with your Apple ID.
 
-## Me and Together
+## Screens
 
-- **Me** is the first tab: only the accounts that are yours, safe-to-spend until your next paycheck, what you spent this month, and your checking forecast. "Hide amounts" masks the numbers.
-- **Together** is the shared ledger. Split a transaction from Activity (swipe left, Split) or from its thread (Split menu); the other person's share is added to who-owes-whom. Amounts and dots use the color of whoever paid; a row someone commented on shows the commenters' photos. Settle up marks every split so far as paid back.
-- **Profile** (tap your photo on Me): pick a photo and a color. The two of you can never have the same color; photos are shrunk to a 256 px JPEG before they are synced.
+The look is graphite and silver. Colour only ever signals something: sage = fine or money in, bronze = worth a look,
+oxblood = act now. People are told apart by name and initials, not colour.
+
+- **Home**: safe to spend until the next paycheck, a 14-day checking forecast (thin days in bronze), the one alert that
+  most needs a look, spending this month and bills left. Tap the big number to hide amounts. Accounts and Settings open
+  from the two buttons at the top right; alerts and insights open from their cards.
+- **Activity**: every transaction, with Everyone / you / your partner when the joint view is on, search, and a filter
+  menu (to review, flagged, with notes). Swipe right to add a note, left to mark reviewed.
+- **Plan**: this month's bills on a calendar with paydays and tight days marked, what's next, and price increases.
+- **Settings**: notifications for your own activity, your partner's activity, money alerts and notes; and **Splitting**.
+
+Splitting is **off** by default: shared money is simply joint. Turning it on (Settings, Shared money, with the joint
+view on) brings back the Split swipe and menu, and a Together card on Home showing who owes whom.
+
+Activity notifications are local, sent after a sync for new charges and deposits (never a linked account's history,
+never transfers between accounts, at most three per sync).
 
 Server routes: `POST /profile`, `POST /split`, `POST /settle`. Schema: `supabase/sql/002_profiles_and_splits.sql`.
