@@ -1,3 +1,4 @@
+import BackgroundTasks
 import SwiftData
 import SwiftUI
 
@@ -12,6 +13,18 @@ struct WamuApp: App {
         self.model = AppModel(session: session)
         NotificationService.shared.configure()
         Self.styleSystemBars()
+        Self.registerSyncTask(model: model)
+    }
+
+    /// The idle-time sync (BGProcessingTask). SwiftUI's .backgroundTask covers app refresh only.
+    private static func registerSyncTask(model: AppModel) {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: AppModel.syncTaskId, using: .main) { task in
+            let work = Task { @MainActor in
+                await model.backgroundRefresh()
+                task.setTaskCompleted(success: !Task.isCancelled)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
     }
 
     /// Flat white bars: the page color behind them, no hairline shadow, bold near-black titles.
@@ -61,6 +74,25 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, session.mode != .onboarding {
                 Task { await model.refresh() }
+            }
+            if phase == .background {
+                model.scheduleBackgroundRefresh()
+            }
+        }
+        .task(id: scenePhase == .active && session.mode == .live) {
+            // While the app is open: pick up what the server has every 30 seconds, and ask the
+            // banks for live balances every 5 minutes (refresh() goes live when the last check is old).
+            guard scenePhase == .active, session.mode == .live else { return }
+            var tick = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                if Task.isCancelled { break }
+                tick += 1
+                if tick % 10 == 0 {
+                    await model.refresh()
+                } else {
+                    await model.checkForUpdates()
+                }
             }
         }
         .alert("Something needs attention", isPresented: Binding(

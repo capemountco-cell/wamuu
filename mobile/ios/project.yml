@@ -55,6 +55,7 @@ targets:
           - processing
         BGTaskSchedulerPermittedIdentifiers:
           - com.wamu.app.refresh
+          - com.wamu.app.sync
         NSCameraUsageDescription: Plaid may use the camera to verify your identity when you link a bank.
         ITSAppUsesNonExemptEncryption: false
         WamuServerURL: https://qxicmbqqyedtggaowvrr.supabase.co/functions/v1/wamu-api
