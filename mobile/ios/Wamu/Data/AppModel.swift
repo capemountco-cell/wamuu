@@ -9,6 +9,8 @@ import WamuCore
 @Observable
 final class AppModel {
     static let refreshTaskId = "com.wamu.app.refresh"
+    /// A longer background sync iOS runs when the phone is idle (often overnight or on the charger).
+    static let syncTaskId = "com.wamu.app.sync"
 
     let session: Session
     let container: ModelContainer
@@ -249,10 +251,28 @@ final class AppModel {
         }
     }
 
+    /// Quick check while the app is open: reads what the server already has (Plaid tells the
+    /// server the moment something changes at the bank), with no extra calls to the bank.
+    func checkForUpdates() async {
+        guard session.mode == .live, !isSyncing else { return }
+        do {
+            let feed = try await api.feed(since: session.syncCursor)
+            if merge(feed: feed, notify: true) {
+                merge(feed: try await api.feed(since: nil), notify: false)
+            }
+            _ = evaluateAlerts(notify: true)
+            session.lastSyncAt = .now
+        } catch {
+            // Best effort; the next check or pull to refresh tries again.
+        }
+    }
+
     func backgroundRefresh() async {
         guard session.mode == .live else { return }
         do {
-            let feed = try await api.sync(since: session.syncCursor)
+            // iOS gives the app few background turns, so each one asks the bank for live balances.
+            let feed = try await api.sync(since: session.syncCursor, live: true)
+            lastLiveSync = .now
             if merge(feed: feed, notify: true) {
                 merge(feed: try await api.feed(since: nil), notify: false)
             }
@@ -271,6 +291,12 @@ final class AppModel {
         // iOS decides the real time; asking early lets it run as often as it allows.
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         try? BGTaskScheduler.shared.submit(request)
+
+        let sync = BGProcessingTaskRequest(identifier: Self.syncTaskId)
+        sync.requiresNetworkConnectivity = true
+        sync.requiresExternalPower = false
+        sync.earliestBeginDate = Date(timeIntervalSinceNow: 30 * 60)
+        try? BGTaskScheduler.shared.submit(sync)
     }
 
     /// Stores what the server sent. Returns true when an account appeared that this phone has not
