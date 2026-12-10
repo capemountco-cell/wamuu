@@ -3,9 +3,22 @@
 //
 // Required secrets: PLAID_CLIENT_ID, PLAID_SECRET. Optional: PLAID_ENV (sandbox | production, default sandbox).
 // AI forecast insights need OPENAI_API_KEY (optional OPENAI_MODEL); see insights.ts.
+// Notifications (APNs and ntfy) are sent from here; see push.ts for their secrets.
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the Supabase runtime.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { allowRequest, explainForecast, InsightError, parseBrief } from "./insights.ts";
+import {
+  activityMessage,
+  apnsConfigured,
+  deliver,
+  money,
+  newNtfyTopic,
+  ntfyServer,
+  parsePrefs,
+  type PushMessage,
+  type PushPrefs,
+  type PushTarget,
+} from "./push.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
   auth: { persistSession: false },
@@ -142,12 +155,13 @@ type PlaidTxn = {
   name: string;
   merchant_name?: string | null;
   pending: boolean;
+  pending_transaction_id?: string | null;
   personal_finance_category?: { primary?: string; detailed?: string } | null;
 };
 
-type Item = { id: string; household_id: string; member_id: string; access_token: string; institution: string | null; sync_cursor: string | null; webhook_set?: boolean };
+type Item = { id: string; household_id: string; member_id: string; access_token: string; institution: string | null; sync_cursor: string | null; webhook_set?: boolean; created_at?: string };
 
-const ITEM_COLUMNS = "id,household_id,member_id,access_token,institution,sync_cursor,webhook_set";
+const ITEM_COLUMNS = "id,household_id,member_id,access_token,institution,sync_cursor,webhook_set,created_at";
 const WEBHOOK_URL = `${(Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "")}/functions/v1/wamu-api/plaid/webhook`;
 
 async function upsertAccounts(item: Item, accounts: PlaidAccount[]) {
@@ -201,6 +215,9 @@ async function syncItem(item: Item, live = false) {
   await upsertAccounts(item, accounts.accounts);
   const known = new Set(accounts.accounts.map((a) => a.account_id));
 
+  // A first sync brings the account's history; only later syncs carry news worth a notification.
+  const isFirstSync = item.sync_cursor === null;
+  const fresh: PlaidTxn[] = [];
   let cursor = item.sync_cursor ?? undefined;
   let hasMore = true;
   let pages = 0;
@@ -212,6 +229,7 @@ async function syncItem(item: Item, live = false) {
     );
     const now = new Date().toISOString();
     const changed = [...page.added, ...page.modified].filter((t) => known.has(t.account_id));
+    if (!isFirstSync) fresh.push(...page.added.filter((t) => known.has(t.account_id) && isNews(t, item.created_at)));
     if (changed.length > 0) {
       const { data: existing } = await db.from("wamu_transactions").select("id,reviewed,split_percent,settled").in("id", changed.map((t) => t.transaction_id));
       const reviewed = new Map<string, boolean>((existing ?? []).map((t): [string, boolean] => [t.id, t.reviewed]));
@@ -245,6 +263,146 @@ async function syncItem(item: Item, live = false) {
     hasMore = page.has_more;
   }
   await db.from("wamu_items").update({ sync_cursor: cursor ?? null }).eq("id", item.id);
+  item.sync_cursor = cursor ?? null;
+  // A failed notification must never fail the sync.
+  await notifyActivity(item, fresh).catch((e) => console.error("notify activity", e));
+  await notifyBalances(item, accounts.accounts).catch((e) => console.error("notify balances", e));
+}
+
+/// A new charge or deposit: not a move between accounts, not the posted copy of a pending charge
+/// that was already announced, dated after the day the bank was linked (the rest is history), and
+/// recent (banks sometimes deliver old transactions late).
+function isNews(t: PlaidTxn, linkedAt?: string): boolean {
+  if (t.pending_transaction_id) return false;
+  if (linkedAt && t.date <= linkedAt.slice(0, 10)) return false;
+  if ((t.personal_finance_category?.primary ?? "").startsWith("TRANSFER")) return false;
+  const age = Date.now() - Date.parse(`${t.date}T12:00:00Z`);
+  return age <= 3 * 86_400_000;
+}
+
+// ---------- Notifications ----------
+
+type Recipient = { member: { id: string; name: string }; targets: PushTarget[]; prefs: (t: PushTarget) => PushPrefs };
+
+/// Everyone in the household with a registered phone, and who of them may see each account.
+async function recipients(householdId: string) {
+  const [{ data: members }, { data: accounts }] = await Promise.all([
+    db.from("wamu_members").select("id,name,sharing_enabled").eq("household_id", householdId),
+    db.from("wamu_accounts").select("id,member_id,is_joint,name,type,subtype").eq("household_id", householdId),
+  ]);
+  const people = members ?? [];
+  const ids = people.map((m) => m.id);
+  const { data: targets } = ids.length > 0 ? await db.from("wamu_push_targets").select("*").in("member_id", ids) : { data: [] };
+  const bothShare = people.length === 2 && people.every((m) => m.sharing_enabled);
+  const sharing = new Map<string, boolean>(people.map((m): [string, boolean] => [m.id, m.sharing_enabled]));
+  const accountById = new Map((accounts ?? []).map((a) => [a.id as string, a]));
+  const canSee = (memberId: string, accountId: string): boolean => {
+    const a = accountById.get(accountId);
+    if (!a) return false;
+    return a.member_id === memberId || (a.is_joint && bothShare && (sharing.get(a.member_id) ?? false));
+  };
+  const list: Recipient[] = people
+    .map((m) => ({
+      member: { id: m.id as string, name: m.name as string },
+      targets: ((targets ?? []) as PushTarget[]).filter((t) => t.member_id === m.id),
+      prefs: (t: PushTarget) => parsePrefs(t.prefs),
+    }))
+    .filter((r) => r.targets.length > 0);
+  return { list, canSee, accountById, firstName: (id: string) => String(people.find((m) => m.id === id)?.name ?? "Your partner").split(" ")[0] };
+}
+
+/// Records that a notification went out and returns the keys not sent before. Plaid's webhook and
+/// the app's own sync can run at the same moment, and this keeps them from both notifying.
+async function claim(memberId: string, keys: string[]): Promise<Set<string>> {
+  if (keys.length === 0) return new Set();
+  const { data, error } = await db
+    .from("wamu_push_sent")
+    .upsert(keys.map((key) => ({ member_id: memberId, key })), { onConflict: "member_id,key", ignoreDuplicates: true })
+    .select("key");
+  if (error) {
+    console.error("push claim", error.message);
+    return new Set();
+  }
+  return new Set((data ?? []).map((r) => r.key as string));
+}
+
+async function send(recipient: Recipient, message: PushMessage, wants: (prefs: PushPrefs) => boolean) {
+  await Promise.all(recipient.targets.filter((t) => wants(recipient.prefs(t))).map(async (target) => {
+    const result = await deliver(target, message);
+    if (result.gone) {
+      await db.from("wamu_push_targets").delete().eq("id", target.id);
+    } else if (result.ok && result.apnsEnv && result.apnsEnv !== target.apns_env) {
+      await db.from("wamu_push_targets").update({ apns_env: result.apnsEnv }).eq("id", target.id);
+    } else if (!result.ok) {
+      console.error("push", target.kind, result.error);
+    }
+  }));
+}
+
+async function notifyActivity(item: Item, fresh: PlaidTxn[]) {
+  if (fresh.length === 0) return;
+  const { list, canSee, accountById, firstName } = await recipients(item.household_id);
+  for (const recipient of list) {
+    const mine = (t: PlaidTxn) => accountById.get(t.account_id)?.member_id === recipient.member.id;
+    const visible = fresh.filter((t) => canSee(recipient.member.id, t.account_id)).sort((a, b) => b.date.localeCompare(a.date));
+    const claimed = await claim(recipient.member.id, visible.map((t) => `txn:${t.transaction_id}`));
+    const news = visible.filter((t) => claimed.has(`txn:${t.transaction_id}`));
+    for (const t of news.slice(0, 3)) {
+      const own = mine(t);
+      const owner = accountById.get(t.account_id)?.member_id as string;
+      const merchant = (t.merchant_name ?? "").trim() || t.name;
+      const text = activityMessage(own ? "You" : firstName(owner), t.amount, merchant, t.personal_finance_category?.primary ?? null, t.pending);
+      await send(recipient, { ...text, transactionId: t.transaction_id, thread: own ? "activity-mine" : "activity-partner" },
+        (p) => (own ? p.myActivity : p.partnerActivity));
+    }
+    if (news.length > 3) {
+      await send(recipient, { title: `${news.length - 3} more transactions`, body: "Open WAMU to see them.", thread: "activity-mine" },
+        (p) => p.myActivity || p.partnerActivity);
+    }
+  }
+}
+
+/// Warns when a checking account's money right now is under the person's threshold or below zero.
+/// At most once a day per account for each; the phone still sends its own forecasts of what is coming.
+async function notifyBalances(item: Item, accounts: PlaidAccount[]) {
+  const checking = accounts.filter((a) => a.type === "depository" && (a.subtype ?? "checking") === "checking");
+  if (checking.length === 0) return;
+  const { list, canSee } = await recipients(item.household_id);
+  const day = new Date().toISOString().slice(0, 10);
+  for (const recipient of list) {
+    for (const a of checking) {
+      if (!canSee(recipient.member.id, a.account_id)) continue;
+      const balance = a.balances.available ?? a.balances.current;
+      if (balance === null) continue;
+      const name = a.official_name && a.name.length < 4 ? a.official_name : a.name;
+      for (const target of recipient.targets) {
+        const prefs = recipient.prefs(target);
+        if (!prefs.alerts) continue;
+        const negative = balance < 0;
+        if (!negative && balance >= prefs.lowBalance) continue;
+        const key = `${negative ? "neg" : "low"}:${a.account_id}:${day}:${target.id}`;
+        if (!(await claim(recipient.member.id, [key])).has(key)) continue;
+        const message: PushMessage = negative
+          ? { title: `${name} is overdrawn`, body: `Available balance is ${money(balance)}. Move money in to avoid fees.`, thread: "alerts", urgent: true }
+          : { title: `${name} is low`, body: `${money(balance)} available, under your ${money(prefs.lowBalance)} alert.`, thread: "alerts", urgent: true };
+        const result = await deliver(target, message);
+        if (!result.ok) console.error("push balance", target.kind, result.error);
+      }
+    }
+  }
+}
+
+async function notifyMessage(author: Member, householdId: string, transactionId: string, messageId: string, text: string) {
+  const { data: txn } = await db.from("wamu_transactions").select("account_id,merchant_name,name").eq("id", transactionId).maybeSingle();
+  if (!txn) return;
+  const { list, canSee } = await recipients(householdId);
+  const merchant = (txn.merchant_name ?? "").trim() || txn.name;
+  for (const recipient of list) {
+    if (recipient.member.id === author.id || !canSee(recipient.member.id, txn.account_id)) continue;
+    const key = `msg:${messageId}`;
+    if (!(await claim(recipient.member.id, [key])).has(key)) continue;
+    await send(recipient, { title: `${author.name.split(" ")[0]} on ${merchant}`, body: text, transactionId, thread: "notes" }, (p) => p.messages);
+  }
 }
 
 async function feed(member: Member, householdId: string, since: string | null) {
@@ -316,7 +474,7 @@ async function route(req: Request): Promise<Response> {
   const body = method === "POST" ? await req.json().catch(() => ({})) : {};
 
   if (method === "GET" && path === "/health") {
-    return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV, aiConfigured: Boolean(Deno.env.get("OPENAI_API_KEY")) });
+    return json({ ok: true, plaidConfigured: Boolean(Deno.env.get("PLAID_CLIENT_ID") && Deno.env.get("PLAID_SECRET")), plaidEnv: PLAID_ENV, aiConfigured: Boolean(Deno.env.get("OPENAI_API_KEY")), apnsConfigured: apnsConfigured() });
   }
 
   // Plaid calls this when an item has new transactions. It carries no member token, so it only
@@ -327,6 +485,8 @@ async function route(req: Request): Promise<Response> {
       const { data: item } = await db.from("wamu_items").select(ITEM_COLUMNS).eq("plaid_item_id", itemId).maybeSingle();
       if (item) {
         await syncItem(item as Item).catch((e) => console.error("webhook sync", e));
+        const monthAgo = new Date(Date.now() - 30 * 86_400_000).toISOString();
+        await db.from("wamu_push_sent").delete().lt("created_at", monthAgo);
       }
     }
     return json({ ok: true });
@@ -387,6 +547,62 @@ async function route(req: Request): Promise<Response> {
     if ((count ?? 0) >= 2 && member.household_id !== household.id) throw new HttpError(409, "This household already has two people.");
     await db.from("wamu_members").update({ household_id: household.id }).eq("id", member.id);
     return json(await householdDTO(household.id));
+  }
+
+  // ---------- Notifications ----------
+
+  if (method === "GET" && path === "/push") {
+    const { data: targets } = await db.from("wamu_push_targets").select("kind,address").eq("member_id", member.id);
+    const ntfy = (targets ?? []).find((t) => t.kind === "ntfy");
+    return json({
+      apnsConfigured: apnsConfigured(),
+      apnsRegistered: (targets ?? []).some((t) => t.kind === "apns"),
+      ntfy: ntfy ? { server: ntfyServer(), topic: ntfy.address } : null,
+    });
+  }
+
+  // The phone's APNs device token, sent each launch (Apple can change it).
+  if (method === "POST" && path === "/push/apns") {
+    const token = String(body.token ?? "").trim().toLowerCase();
+    if (!/^[0-9a-f]{64,200}$/.test(token)) throw new HttpError(400, "That is not an APNs device token");
+    const { error } = await db.from("wamu_push_targets").upsert(
+      { member_id: member.id, kind: "apns", address: token, prefs: parsePrefs(body.prefs), updated_at: new Date().toISOString() },
+      { onConflict: "kind,address" },
+    );
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  // Turns ntfy delivery on (returning this person's private topic) or off.
+  if (method === "POST" && path === "/push/ntfy") {
+    if (body.enabled !== true) {
+      await db.from("wamu_push_targets").delete().eq("member_id", member.id).eq("kind", "ntfy");
+      return json({ ntfy: null });
+    }
+    const { data: existing } = await db.from("wamu_push_targets").select("address").eq("member_id", member.id).eq("kind", "ntfy").maybeSingle();
+    const topic = existing?.address ?? newNtfyTopic();
+    const { error } = await db.from("wamu_push_targets").upsert(
+      { member_id: member.id, kind: "ntfy", address: topic, prefs: parsePrefs(body.prefs), updated_at: new Date().toISOString() },
+      { onConflict: "kind,address" },
+    );
+    if (error) throw new HttpError(500, error.message);
+    return json({ ntfy: { server: ntfyServer(), topic } });
+  }
+
+  // Settings changed on the phone: which notifications this person wants, and their low-balance line.
+  if (method === "POST" && path === "/push/prefs") {
+    const { error } = await db.from("wamu_push_targets").update({ prefs: parsePrefs(body.prefs), updated_at: new Date().toISOString() }).eq("member_id", member.id);
+    if (error) throw new HttpError(500, error.message);
+    return json({ ok: true });
+  }
+
+  if (method === "POST" && path === "/push/test") {
+    const { data: targets } = await db.from("wamu_push_targets").select("*").eq("member_id", member.id);
+    const results = await Promise.all(((targets ?? []) as PushTarget[]).map(async (t) => ({
+      kind: t.kind,
+      ...(await deliver(t, { title: "WAMU alerts are on", body: "This is how new charges, deposits and low balances will reach you.", thread: "alerts" })),
+    })));
+    return json({ results: results.map((r) => ({ kind: r.kind, ok: r.ok, error: r.error ?? null })) });
   }
 
   const householdId = requireHousehold(member);
@@ -469,6 +685,7 @@ async function route(req: Request): Promise<Response> {
       .select("*")
       .single();
     if (error) throw new HttpError(500, error.message);
+    await notifyMessage(member, householdId, transactionId, data.id, data.body).catch((e) => console.error("notify message", e));
     return json({ id: data.id, transactionId: data.transaction_id, memberId: data.member_id, body: data.body, createdAt: data.created_at });
   }
 

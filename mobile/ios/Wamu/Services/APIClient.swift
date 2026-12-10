@@ -87,6 +87,31 @@ struct APIClient {
         return reply.household
     }
 
+    // MARK: Notifications sent by the server
+
+    func pushStatus() async throws -> PushStatusDTO {
+        try await send("GET", "/push", body: Optional<EmptyBody>.none, timeout: 20)
+    }
+
+    func registerAPNs(token: String, prefs: PushPrefsDTO) async throws {
+        let _: OKResponse = try await send("POST", "/push/apns", body: APNsRequest(token: token, prefs: prefs), timeout: 20)
+    }
+
+    /// Turns ntfy delivery on (returns this person's private topic) or off (returns nil).
+    func setNtfy(_ enabled: Bool, prefs: PushPrefsDTO) async throws -> NtfyDTO? {
+        let reply: NtfyReply = try await send("POST", "/push/ntfy", body: NtfyRequest(enabled: enabled, prefs: prefs), timeout: 20)
+        return reply.ntfy
+    }
+
+    func setPushPrefs(_ prefs: PushPrefsDTO) async throws {
+        let _: OKResponse = try await send("POST", "/push/prefs", body: PushPrefsRequest(prefs: prefs), timeout: 20)
+    }
+
+    func testPush() async throws -> [PushTestResult] {
+        let reply: PushTestReply = try await send("POST", "/push/test", body: EmptyBody(), timeout: 30)
+        return reply.results
+    }
+
     func leave() async throws {
         let _: OKResponse = try await send("POST", "/leave", body: EmptyBody())
     }
@@ -127,3 +152,35 @@ private struct ProfileReply: Decodable {
     }
 }
 private struct SyncRequest: Codable { var since: String?; var live: Bool }
+
+/// Which notifications the server should send this phone, mirrored from Settings.
+struct PushPrefsDTO: Codable, Equatable {
+    var myActivity: Bool
+    var partnerActivity: Bool
+    var messages: Bool
+    var alerts: Bool
+    var lowBalance: Double
+}
+
+struct NtfyDTO: Codable, Equatable {
+    var server: String
+    var topic: String
+}
+
+struct PushStatusDTO: Decodable {
+    var apnsConfigured: Bool
+    var apnsRegistered: Bool
+    var ntfy: NtfyDTO?
+}
+
+struct PushTestResult: Decodable {
+    var kind: String
+    var ok: Bool
+    var error: String?
+}
+
+private struct APNsRequest: Encodable { var token: String; var prefs: PushPrefsDTO }
+private struct NtfyRequest: Encodable { var enabled: Bool; var prefs: PushPrefsDTO }
+private struct NtfyReply: Decodable { var ntfy: NtfyDTO? }
+private struct PushPrefsRequest: Encodable { var prefs: PushPrefsDTO }
+private struct PushTestReply: Decodable { var results: [PushTestResult] }

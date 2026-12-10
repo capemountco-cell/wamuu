@@ -10,6 +10,9 @@ struct SettingsView: View {
     @State private var serverStatus: String?
     @State private var confirmSignOut = false
     @State private var showProfile = false
+    @State private var pushStatus: String?
+    @State private var ntfyBusy = false
+    @State private var copiedTopic = false
 
     var body: some View {
         @Bindable var session = session
@@ -103,6 +106,10 @@ struct SettingsView: View {
                 }
                 .tint(FlatIcon.Ink.mint)
 
+                if session.mode == .live {
+                    instantAlertsSection
+                }
+
                 Section {
                     Toggle(isOn: $session.splittingEnabled) {
                         settingLabel("Splitting", session.splittingEnabled
@@ -144,7 +151,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Alert details")
                 } footer: {
-                    Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
+                    Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh. Money moved between your own accounts doesn't count as a deposit.")
                 }
                 .tint(FlatIcon.Ink.mint)
 
@@ -180,6 +187,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .sheet(isPresented: $showProfile) { ProfileView() }
+            .onChange(of: model.pushPrefs) { _, _ in Task { await model.syncPushPrefs() } }
             .confirmationDialog("Are you sure?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button(session.mode == .demo ? "Leave sample household" : "Sign out and remove my bank connections", role: .destructive) {
                     Task {
@@ -191,6 +199,72 @@ struct SettingsView: View {
                 Text(session.mode == .demo ? "Sample data will be cleared from this phone." : "This removes your bank connections and data from this phone and from the WAMU server.")
             }
         }
+    }
+
+    /// How alerts reach this phone with WAMU closed: Apple push (paid-account build) or the ntfy app.
+    private var instantAlertsSection: some View {
+        Section {
+            LabeledContent("WAMU notifications") {
+                Text(apnsState)
+                    .foregroundStyle(session.apnsToken != nil && session.apnsServerReady ? FlatIcon.Ink.mint : Color.wamuMuted)
+            }
+            Toggle(isOn: Binding(get: { session.ntfyTopic != nil }, set: { on in
+                ntfyBusy = true
+                Task {
+                    pushStatus = await model.setNtfy(on)
+                    ntfyBusy = false
+                }
+            })) {
+                settingLabel("Alerts through ntfy", "Free: the ntfy app delivers WAMU alerts instantly", icon: .bell)
+            }
+            .disabled(ntfyBusy)
+            if let topic = session.ntfyTopic {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("In the ntfy app, tap + and subscribe to this topic\(serverNote):")
+                        .font(.footnote)
+                        .foregroundStyle(Color.wamuMuted)
+                    Text(topic)
+                        .font(.body.monospaced().weight(.semibold))
+                        .textSelection(.enabled)
+                    HStack {
+                        Button(copiedTopic ? "Copied" : "Copy topic") {
+                            UIPasteboard.general.string = topic
+                            copiedTopic = true
+                        }
+                        .buttonStyle(.bordered)
+                        Link("Get ntfy", destination: URL(string: "https://apps.apple.com/app/ntfy/id1625396347")!)
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            if session.ntfyTopic != nil || session.apnsToken != nil {
+                Button("Send a test alert") {
+                    pushStatus = "Sending…"
+                    Task { pushStatus = await model.sendTestPush() }
+                }
+            }
+            if let pushStatus {
+                Text(pushStatus).font(.footnote).foregroundStyle(Color.wamuMuted)
+            }
+        } header: {
+            Text("Instant alerts")
+        } footer: {
+            Text("The WAMU server hears from your bank the moment Plaid does and sends new charges, deposits, notes and low balances straight away, even with WAMU closed. The ntfy topic is private to you; anyone who knew it could read your alerts, so don't share it.")
+        }
+        .tint(FlatIcon.Ink.mint)
+    }
+
+    private var apnsState: String {
+        if session.apnsToken != nil {
+            return session.apnsServerReady ? "On" : "Waiting for server keys"
+        }
+        return "Needs the push build"
+    }
+
+    private var serverNote: String {
+        guard let server = session.ntfyServer, server != "https://ntfy.sh" else { return "" }
+        return " (server \(server))"
     }
 
     private var partnerFirst: String {
