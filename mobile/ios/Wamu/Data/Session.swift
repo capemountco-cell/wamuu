@@ -38,6 +38,16 @@ final class Session {
     var notifyMyActivity: Bool { didSet { defaults.set(notifyMyActivity, forKey: Keys.notifyMyActivity) } }
     /// A push each time my partner spends or gets paid on an account I can see.
     var notifyPartnerActivity: Bool { didSet { defaults.set(notifyPartnerActivity, forKey: Keys.notifyPartnerActivity) } }
+    /// This phone's APNs device token, once the WAMU server has stored it.
+    var apnsToken: String? { didSet { defaults.set(apnsToken, forKey: Keys.apnsToken) } }
+    /// The server has Apple push keys, so a stored APNs token really receives notifications.
+    var apnsServerReady: Bool { didSet { defaults.set(apnsServerReady, forKey: Keys.apnsServerReady) } }
+    /// The private ntfy topic the server sends to, when alerts through the ntfy app are on.
+    var ntfyTopic: String? { didSet { defaults.set(ntfyTopic, forKey: Keys.ntfyTopic) } }
+    var ntfyServer: String? { didSet { defaults.set(ntfyServer, forKey: Keys.ntfyServer) } }
+    /// The server delivers activity and notes itself (even with the app closed), so the phone
+    /// must not post its own copies of them.
+    var serverDeliversAlerts: Bool { (apnsToken != nil && apnsServerReady) || ntfyTopic != nil }
     /// When each bank account first appeared on this phone. History from before then never notifies.
     var accountsFirstSeen: [String: Date] {
         didSet { defaults.set(accountsFirstSeen.mapValues(\.timeIntervalSince1970), forKey: Keys.accountsFirstSeen) }
@@ -65,6 +75,10 @@ final class Session {
         splittingEnabled = defaults.bool(forKey: Keys.splittingEnabled)
         notifyMyActivity = defaults.object(forKey: Keys.notifyMyActivity) as? Bool ?? true
         notifyPartnerActivity = defaults.object(forKey: Keys.notifyPartnerActivity) as? Bool ?? true
+        apnsToken = defaults.string(forKey: Keys.apnsToken)
+        apnsServerReady = defaults.bool(forKey: Keys.apnsServerReady)
+        ntfyTopic = defaults.string(forKey: Keys.ntfyTopic)
+        ntfyServer = defaults.string(forKey: Keys.ntfyServer)
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]
         accountsFirstSeen = seen.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -88,7 +102,8 @@ final class Session {
 
     func reset() {
         token = nil
-        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen, Keys.jointEnabled] {
+        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen, Keys.jointEnabled,
+                    Keys.apnsToken, Keys.apnsServerReady, Keys.ntfyTopic, Keys.ntfyServer] {
             defaults.removeObject(forKey: key)
         }
         mode = .onboarding
@@ -103,6 +118,10 @@ final class Session {
         partnerColorHex = nil
         accountsFirstSeen = [:]
         jointEnabled = false
+        apnsToken = nil
+        apnsServerReady = false
+        ntfyTopic = nil
+        ntfyServer = nil
     }
 
     private enum Keys {
@@ -127,6 +146,10 @@ final class Session {
         static let splittingEnabled = "wamu.splittingEnabled"
         static let notifyMyActivity = "wamu.notifyMyActivity"
         static let notifyPartnerActivity = "wamu.notifyPartnerActivity"
+        static let apnsToken = "wamu.apnsToken"
+        static let apnsServerReady = "wamu.apnsServerReady"
+        static let ntfyTopic = "wamu.ntfyTopic"
+        static let ntfyServer = "wamu.ntfyServer"
     }
 }
 

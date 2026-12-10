@@ -1,8 +1,10 @@
 import Foundation
+import UIKit
 import UserNotifications
 
-/// Local notifications for smart alerts and partner messages. Remote push needs a paid Apple
-/// developer account, so alerts are produced on-device after each sync (including background refresh).
+/// Shows notifications and opens the transaction they are about. New charges, deposits, notes and
+/// low balances come from the WAMU server (APNs or ntfy), so they arrive with the app closed; the
+/// phone still posts its own forecasts and, when the server cannot reach it, everything else.
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
 
@@ -47,4 +49,19 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
 
 extension Notification.Name {
     static let wamuOpenTransaction = Notification.Name("wamuOpenTransaction")
+    /// Carries the APNs device token as hex, or nil when registration failed.
+    static let wamuAPNsToken = Notification.Name("wamuAPNsToken")
+}
+
+/// Receives the APNs device token. Only a build signed with the push entitlement (a paid Apple
+/// developer account) gets one; any other build gets the failure callback and keeps local alerts.
+final class PushAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
+        NotificationCenter.default.post(name: .wamuAPNsToken, object: hex)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NotificationCenter.default.post(name: .wamuAPNsToken, object: nil)
+    }
 }

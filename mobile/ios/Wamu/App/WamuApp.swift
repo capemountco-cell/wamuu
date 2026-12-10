@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct WamuApp: App {
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var appDelegate
     private let session: Session
     private let model: AppModel
 
@@ -182,11 +183,24 @@ struct MainTabView: View {
                 deepLink = TransactionLink(id: id)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .wamuAPNsToken)) { note in
+            if let token = note.object as? String {
+                Task { await model.didReceiveAPNs(token: token) }
+            } else {
+                model.didFailAPNs()
+            }
+        }
+        // wamu://transaction/<id>, from a tapped ntfy notification.
+        .onOpenURL { url in
+            guard url.scheme == "wamu", url.host() == "transaction", let id = url.pathComponents.dropFirst().first else { return }
+            deepLink = TransactionLink(id: id)
+        }
         .task {
             if !askedNotifications {
                 askedNotifications = true
                 _ = await NotificationService.shared.requestAuthorization()
             }
+            await model.setUpServerPush()
             await model.refresh()
         }
     }

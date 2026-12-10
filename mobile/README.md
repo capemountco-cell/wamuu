@@ -24,6 +24,12 @@ mobile/
 - **Smart alerts** run on-device after every sync, including iOS background refresh: overdraft forecast for the next
   14 days, low balance, duplicate charges, unusually large charges, large first-time merchants, new subscriptions,
   price increases, bills due soon, and large deposits. They are delivered as local notifications.
+- **Instant alerts come from the server.** Plaid's webhook tells the server about new bank activity as soon as Plaid
+  has it, and the server notifies straight away, with the app closed: new charges and deposits (yours, and your
+  partner's on shared accounts), notes on transactions, and a checking balance under your threshold or below zero.
+  It reaches the phone through Apple push (APNs, which needs a paid Apple developer account and the `WAMU-push.ipa`
+  build) or through the free ntfy app (Settings, Instant alerts, then subscribe to the private topic shown). While
+  the server can reach the phone, the phone stops posting its own copies of activity and notes.
 - **Sample household.** "Explore a sample household" fills the app with four months of realistic data so every screen
   can be tried without a bank.
 
@@ -40,8 +46,12 @@ Supabase (Project Settings, Edge Functions, Secrets):
 | `OPENAI_MODEL` | Optional, defaults to `gpt-5-mini` |
 | `PLAID_ENV` | `sandbox` (default) or `production` |
 | `PLAID_REDIRECT_URI` | Optional; only for OAuth banks with a universal link |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` | Optional, for WAMU's own notifications: an APNs auth key from the Apple developer site (Keys, with Apple Push Notifications), your Team ID, and the `.p8` file's contents |
+| `APNS_BUNDLE_ID` | Optional, defaults to `com.wamu.app`; must match the bundle id the app was signed with |
+| `APNS_ENV` | Optional: `development` (default, right for a sideloaded build) or `production`. The other is tried automatically |
+| `NTFY_URL`, `NTFY_TOKEN` | Optional: a self-hosted ntfy server and its access token. Defaults to `https://ntfy.sh` |
 
-Apply `server/supabase/sql/001_wamu_schema.sql` once. All tables use row level security with no policies, so only the
+Apply the files in `server/supabase/sql/` in order (`005_push.sql` adds the notification tables). All tables use row level security with no policies, so only the
 function (service role) can reach them. `GET /health` reports whether Plaid is configured.
 
 ## Building
@@ -49,6 +59,8 @@ function (service role) can reach them. `GET /health` reports whether Plaid is c
 CI (`.github/workflows/ios.yml`) runs on a GitHub macOS runner: `swift test` for WamuCore, `xcodegen generate`,
 the app tests on a simulator, then an unsigned Release build packaged as `WAMU.ipa` (Payload/Wamu.app zipped) and
 uploaded as the `WAMU-ipa` artifact. Install it with Sideloadly, which signs it with your Apple ID.
+`WAMU-push-ipa` is the same app carrying the `aps-environment` entitlement; sideload it with a paid Apple developer
+account to get WAMU's own notifications (a free Apple ID cannot sign push, so use ntfy with `WAMU.ipa`).
 
 ## Screens
 
@@ -70,7 +82,9 @@ balance line draws itself and calendar tiles pop in; all of it respects Reduce M
 Splitting is **off** by default: shared money is simply joint. Turning it on (Settings, Shared money, with the joint
 view on) brings back the Split swipe and menu, and a Together card on Home showing who owes whom.
 
-Activity notifications are local, sent after a sync for new charges and deposits (never a linked account's history,
-never transfers between accounts, at most three per sync).
+Activity notifications come from the server for new charges and deposits (never a linked account's history, never
+transfers between accounts or the posted copy of an announced pending charge, at most three per sync). When the server
+cannot reach the phone, the app sends them itself after each sync instead.
 
-Server routes: `POST /profile`, `POST /split`, `POST /settle`. Schema: `supabase/sql/002_profiles_and_splits.sql`.
+Server routes: `POST /profile`, `POST /split`, `POST /settle`; notifications: `GET /push`, `POST /push/apns`,
+`POST /push/ntfy`, `POST /push/prefs`, `POST /push/test`. Schema: `supabase/sql/002_profiles_and_splits.sql`.

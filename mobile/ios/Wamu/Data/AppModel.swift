@@ -2,6 +2,7 @@ import BackgroundTasks
 import Foundation
 import SwiftData
 import SwiftUI
+import UIKit
 import WamuCore
 
 /// The app's single source of truth: owns persistence, talks to the server and runs the alert engine.
@@ -382,7 +383,7 @@ final class AppModel {
             if dto.memberId != session.myId, openThreadId != dto.transactionId {
                 txn.unreadCount += 1
                 // Only messages sent since the last sync; a first sync brings old conversations.
-                if notify, session.notifyMessages, let lastSync = session.lastSyncAt, created > lastSync.addingTimeInterval(-120) {
+                if notify, session.notifyMessages, !session.serverDeliversAlerts, let lastSync = session.lastSyncAt, created > lastSync.addingTimeInterval(-120) {
                     NotificationService.shared.post(id: "msg-\(dto.id)",
                                                     title: "\(name(forPerson: dto.memberId)) on \(txn.merchant)",
                                                     body: dto.body,
@@ -401,7 +402,7 @@ final class AppModel {
     /// Only news: never history from a freshly linked account, never moves between accounts,
     /// and at most three per sync with the rest summed up in one.
     private func postActivity(_ new: [Txn]) {
-        guard session.mode == .live, session.notifyMyActivity || session.notifyPartnerActivity else { return }
+        guard session.mode == .live, !session.serverDeliversAlerts, session.notifyMyActivity || session.notifyPartnerActivity else { return }
         let calendar = Calendar.current
         let owners = Dictionary(accounts().map { ($0.id, $0.ownerId) }, uniquingKeysWith: { first, _ in first })
         let fresh = new.filter { txn -> Bool in
@@ -606,6 +607,76 @@ final class AppModel {
                 NotificationService.shared.post(id: alert.id, title: alert.title, body: alert.body, transactionId: alert.transactionId,
                                                 urgent: alert.urgent, thread: "alerts")
             }
+        }
+    }
+
+    // MARK: - Notifications from the server
+
+    /// What Settings allows, in the form the server stores.
+    var pushPrefs: PushPrefsDTO {
+        PushPrefsDTO(myActivity: session.notifyMyActivity,
+                     partnerActivity: session.jointEnabled && session.notifyPartnerActivity,
+                     messages: session.notifyMessages,
+                     alerts: session.notifyAlerts,
+                     lowBalance: session.lowBalanceThreshold)
+    }
+
+    /// Each launch: learn what the server can send, and ask iOS for an APNs token (it arrives in
+    /// `didReceiveAPNs`; a build without the push entitlement simply never gets one).
+    func setUpServerPush() async {
+        guard session.mode == .live else { return }
+        if let status = try? await api.pushStatus() {
+            session.apnsServerReady = status.apnsConfigured
+            session.ntfyTopic = status.ntfy?.topic
+            session.ntfyServer = status.ntfy?.server
+            if !status.apnsRegistered { session.apnsToken = nil }
+        }
+        UIApplication.shared.registerForRemoteNotifications()
+    }
+
+    func didReceiveAPNs(token: String) async {
+        guard session.mode == .live else { return }
+        do {
+            try await api.registerAPNs(token: token, prefs: pushPrefs)
+            session.apnsToken = token
+        } catch {
+            // Older server without the push routes: the phone keeps sending its own notifications.
+            session.apnsToken = nil
+        }
+    }
+
+    func didFailAPNs() {
+        session.apnsToken = nil
+    }
+
+    /// Turns alerts through the ntfy app on or off. Returns an error message to show, if any.
+    func setNtfy(_ enabled: Bool) async -> String? {
+        do {
+            let ntfy = try await api.setNtfy(enabled, prefs: pushPrefs)
+            session.ntfyTopic = ntfy?.topic
+            session.ntfyServer = ntfy?.server
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    func syncPushPrefs() async {
+        guard session.mode == .live, session.apnsToken != nil || session.ntfyTopic != nil else { return }
+        try? await api.setPushPrefs(pushPrefs)
+    }
+
+    /// Asks the server to send a test notification everywhere it can reach this person.
+    func sendTestPush() async -> String {
+        do {
+            let results = try await api.testPush()
+            if results.isEmpty { return "The server has no way to reach this phone yet." }
+            return results.map { result in
+                let name = result.kind == "apns" ? "WAMU" : "ntfy"
+                return result.ok ? "Sent through \(name)." : "\(name) failed: \(result.error ?? "unknown error")"
+            }.joined(separator: "\n")
+        } catch {
+            return error.localizedDescription
         }
     }
 

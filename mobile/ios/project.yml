@@ -58,6 +58,10 @@ targets:
           - com.wamu.app.sync
         NSCameraUsageDescription: Plaid may use the camera to verify your identity when you link a bank.
         ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleURLName: com.wamu.app
+            CFBundleURLSchemes:
+              - wamu
         WamuServerURL: https://qxicmbqqyedtggaowvrr.supabase.co/functions/v1/wamu-api
   WamuTests:
     type: bundle.unit-test

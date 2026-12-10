@@ -27,6 +27,9 @@ jobs:
       - name: Test AI insight guards
         working-directory: mobile/server/supabase/functions/wamu-api
         run: deno test insights_test.ts
+      - name: Test notifications (APNs and ntfy)
+        working-directory: mobile/server/supabase/functions/wamu-api
+        run: deno test --allow-env push_test.ts
 
   ios:
     name: Build, test and package
@@ -101,11 +104,30 @@ jobs:
           ls -lh WAMU.ipa
           unzip -l WAMU.ipa | grep -E "Wamu.app/(Wamu|Info.plist)$"
 
+      # The same app carrying the push entitlement, for sideloading with a paid Apple developer
+      # account so WAMU itself can receive notifications. (A free Apple ID cannot sign push.)
+      - name: Package push .ipa
+        run: |
+          rm -rf PushPayload WAMU-push.ipa
+          mkdir -p PushPayload/Payload
+          cp -R Payload/Wamu.app PushPayload/Payload/
+          codesign --force --sign - --entitlements Wamu-push.entitlements PushPayload/Payload/Wamu.app
+          codesign -d --entitlements - PushPayload/Payload/Wamu.app 2>&1 | grep -q aps-environment
+          (cd PushPayload && zip -qry ../WAMU-push.ipa Payload)
+          ls -lh WAMU-push.ipa
+
       - name: Upload .ipa
         uses: actions/upload-artifact@v4
         with:
           name: WAMU-ipa
           path: mobile/ios/WAMU.ipa
+          if-no-files-found: error
+
+      - name: Upload push .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: WAMU-push-ipa
+          path: mobile/ios/WAMU-push.ipa
           if-no-files-found: error
 
       - name: Upload logs on failure
