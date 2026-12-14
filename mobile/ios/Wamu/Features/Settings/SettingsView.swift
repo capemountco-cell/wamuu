@@ -102,6 +102,10 @@ struct SettingsView: View {
                     Text("Notifications")
                 }
                 .tint(FlatIcon.Ink.mint)
+                .onChange(of: [session.notifyMyActivity, session.notifyPartnerActivity, session.notifyMessages]) { _, _ in
+                    // The server sends these pushes, so it needs to know what this person wants.
+                    Task { await model.registerPushIfNeeded() }
+                }
 
                 Section {
                     Toggle(isOn: $session.splittingEnabled) {

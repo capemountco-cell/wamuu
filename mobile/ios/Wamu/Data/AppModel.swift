@@ -229,6 +229,7 @@ final class AppModel {
             } catch {
                 errorMessage = error.localizedDescription
             }
+            await registerPushIfNeeded()
         case .demo:
             evaluateAlerts(notify: false)
             session.lastSyncAt = .now
@@ -267,12 +268,14 @@ final class AppModel {
         }
     }
 
-    func backgroundRefresh() async {
+    /// A background turn: from iOS's own schedule, or woken by a push from the server.
+    /// Plaid tells the server the moment a bank has news, so the server is already up to date:
+    /// a push only reads what it has, and a scheduled turn asks Plaid without waiting on the bank.
+    /// Both stay well inside the ~30 seconds iOS allows, so iOS keeps granting turns.
+    func backgroundRefresh(fromPush: Bool = false) async {
         guard session.mode == .live else { return }
         do {
-            // iOS gives the app few background turns, so each one asks the bank for live balances.
-            let feed = try await api.sync(since: session.syncCursor, live: true)
-            lastLiveSync = .now
+            let feed = fromPush ? try await api.feed(since: session.syncCursor) : try await api.sync(since: session.syncCursor, live: false)
             if merge(feed: feed, notify: true) {
                 merge(feed: try await api.feed(since: nil), notify: false)
             }
@@ -283,6 +286,35 @@ final class AppModel {
             // Try again at the next scheduled refresh.
         }
         scheduleBackgroundRefresh()
+    }
+
+    // MARK: - Push
+
+    /// iOS handed over this phone's push token (signed builds only).
+    func didReceivePushToken(_ token: String) async {
+        session.pushToken = token
+        await registerPushIfNeeded()
+    }
+
+    /// Tells the server this phone's push token and settings when either changed. Until the
+    /// server confirms it sends pushes, the phone keeps posting its own notifications.
+    func registerPushIfNeeded() async {
+        guard session.mode == .live, let token = session.pushToken else { return }
+        let prefs = PushPrefsDTO(myActivity: session.notifyMyActivity,
+                                 partnerActivity: session.jointEnabled && session.notifyPartnerActivity,
+                                 messages: session.notifyMessages)
+        let signature = "\(session.myId)|\(token)|\(prefs.myActivity)|\(prefs.partnerActivity)|\(prefs.messages)"
+        guard signature != session.pushRegistration else { return }
+        do {
+            let enabled = try await api.registerPush(token: token, prefs: prefs)
+            session.serverPushActive = enabled
+            // Not set up on the server yet: ask again next time, in case it has been since.
+            session.pushRegistration = enabled ? signature : nil
+        } catch {
+            // Keep the phone's own notifications and try again on the next refresh.
+            session.serverPushActive = false
+            session.pushRegistration = nil
+        }
     }
 
     func scheduleBackgroundRefresh() {
@@ -382,7 +414,7 @@ final class AppModel {
             if dto.memberId != session.myId, openThreadId != dto.transactionId {
                 txn.unreadCount += 1
                 // Only messages sent since the last sync; a first sync brings old conversations.
-                if notify, session.notifyMessages, let lastSync = session.lastSyncAt, created > lastSync.addingTimeInterval(-120) {
+                if notify, session.notifyMessages, !session.serverPushActive, let lastSync = session.lastSyncAt, created > lastSync.addingTimeInterval(-120) {
                     NotificationService.shared.post(id: "msg-\(dto.id)",
                                                     title: "\(name(forPerson: dto.memberId)) on \(txn.merchant)",
                                                     body: dto.body,
@@ -401,7 +433,8 @@ final class AppModel {
     /// Only news: never history from a freshly linked account, never moves between accounts,
     /// and at most three per sync with the rest summed up in one.
     private func postActivity(_ new: [Txn]) {
-        guard session.mode == .live, session.notifyMyActivity || session.notifyPartnerActivity else { return }
+        // The server pushes these itself when it can, the moment the bank reports them.
+        guard session.mode == .live, !session.serverPushActive, session.notifyMyActivity || session.notifyPartnerActivity else { return }
         let calendar = Calendar.current
         let owners = Dictionary(accounts().map { ($0.id, $0.ownerId) }, uniquingKeysWith: { first, _ in first })
         let fresh = new.filter { txn -> Bool in

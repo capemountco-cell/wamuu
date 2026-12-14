@@ -87,6 +87,12 @@ struct APIClient {
         return reply.household
     }
 
+    /// Hands the server this phone's push token. Returns whether the server will send pushes.
+    func registerPush(token: String, prefs: PushPrefsDTO) async throws -> Bool {
+        let reply: PushRegisterResponse = try await send("POST", "/push/register", body: PushRegisterRequest(token: token, prefs: prefs), timeout: 20)
+        return reply.pushEnabled
+    }
+
     func leave() async throws {
         let _: OKResponse = try await send("POST", "/leave", body: EmptyBody())
     }
