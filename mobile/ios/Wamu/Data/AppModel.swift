@@ -11,6 +11,7 @@ final class AppModel {
     static let refreshTaskId = "com.wamu.app.refresh"
     /// A longer background sync iOS runs when the phone is idle (often overnight or on the charger).
     static let syncTaskId = "com.wamu.app.sync"
+    private static let renamedCashAppKey = "wamu.renamedCashApp"
 
     let session: Session
     let container: ModelContainer
@@ -223,6 +224,11 @@ final class AppModel {
                 if merge(feed: feed, notify: true) {
                     merge(feed: try await api.feed(since: nil), notify: false)
                 }
+                if !UserDefaults.standard.bool(forKey: Self.renamedCashAppKey) {
+                    // Once: fetch everything again so older Cash App payments get their clearer names.
+                    merge(feed: try await api.feed(since: nil), notify: false)
+                    UserDefaults.standard.set(true, forKey: Self.renamedCashAppKey)
+                }
                 let waiting = evaluateAlerts(notify: true)
                 session.lastSyncAt = .now
                 await writeForecastAlerts(notifying: waiting)
@@ -336,8 +342,9 @@ final class AppModel {
         guard session.mode == .live, let token = session.pushToken else { return }
         let prefs = PushPrefsDTO(myActivity: session.notifyMyActivity,
                                  partnerActivity: session.jointEnabled && session.notifyPartnerActivity,
-                                 messages: session.notifyMessages)
-        let signature = "\(session.myId)|\(token)|\(prefs.myActivity)|\(prefs.partnerActivity)|\(prefs.messages)"
+                                 messages: session.notifyMessages,
+                                 transfers: session.notifyTransfers)
+        let signature = "\(session.myId)|\(token)|\(prefs.myActivity)|\(prefs.partnerActivity)|\(prefs.messages)|\(prefs.transfers)"
         guard signature != session.pushRegistration else { return }
         do {
             let enabled = try await api.registerPush(token: token, prefs: prefs)
@@ -464,15 +471,16 @@ final class AppModel {
     }
 
     /// A push for each new charge or deposit, mine or my partner's, as Settings allows.
-    /// Only news: never history from a freshly linked account, never moves between accounts,
-    /// and at most three per sync with the rest summed up in one.
+    /// Only news: never history from a freshly linked account, and at most three per sync with the
+    /// rest summed up in one. Transfers and payments (Cash App, Zelle, moves between accounts)
+    /// notify unless Settings turns them off.
     private func postActivity(_ new: [Txn]) {
         // The server pushes these itself when it can, the moment the bank reports them.
         guard session.mode == .live, !session.serverPushActive, session.notifyMyActivity || session.notifyPartnerActivity else { return }
         let calendar = Calendar.current
         let owners = Dictionary(accounts().map { ($0.id, $0.ownerId) }, uniquingKeysWith: { first, _ in first })
         let fresh = new.filter { txn -> Bool in
-            guard txn.category != "Transfer", let owner = owners[txn.accountId] else { return false }
+            guard txn.category != "Transfer" || session.notifyTransfers, let owner = owners[txn.accountId] else { return false }
             guard let firstSeen = session.accountsFirstSeen[txn.accountId],
                   let firstNewDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: firstSeen)) else { return false }
             guard txn.date >= firstNewDay, Date.now.timeIntervalSince(txn.date) <= 3 * 86_400 else { return false }

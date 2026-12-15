@@ -7,7 +7,7 @@
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by the Supabase runtime.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { allowRequest, explainForecast, InsightError, parseBrief } from "./insights.ts";
-import { type ActivityTxn, activityMessage, isDeviceToken, newsworthy, parsePrefs, type PushMessage, pushConfigured, sendPush } from "./push.ts";
+import { type ActivityTxn, activityMessage, isDeviceToken, isTransfer, newsworthy, parsePrefs, type PushMessage, pushConfigured, sendPush } from "./push.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", {
   auth: { persistSession: false },
@@ -301,6 +301,7 @@ async function announceActivity(item: Item, fresh: ActivityTxn[], wakeOthers: bo
     const mine = fresh.filter((t) => {
       const account = byId.get(t.account_id);
       if (!account) return false;
+      if (isTransfer(t) && !prefs.transfers) return false;
       if (account.member_id === member.id) return prefs.myActivity;
       const owner = members.find((m) => m.id === account.member_id);
       return prefs.partnerActivity && account.is_joint && bothShare && (owner?.sharing_enabled ?? false);

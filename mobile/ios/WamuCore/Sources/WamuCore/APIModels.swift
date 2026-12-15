@@ -208,11 +208,14 @@ public struct PushPrefsDTO: Codable, Sendable, Equatable {
     public var myActivity: Bool
     public var partnerActivity: Bool
     public var messages: Bool
+    /// Cash App, Zelle and moves between accounts, alongside other activity.
+    public var transfers: Bool
 
-    public init(myActivity: Bool, partnerActivity: Bool, messages: Bool) {
+    public init(myActivity: Bool, partnerActivity: Bool, messages: Bool, transfers: Bool = true) {
         self.myActivity = myActivity
         self.partnerActivity = partnerActivity
         self.messages = messages
+        self.transfers = transfers
     }
 }
 

@@ -8,9 +8,9 @@
 //   APNS_TOPIC    the app's bundle ID (default com.wamu.app)
 //   APNS_SANDBOX  "true" only for apps run from Xcode; ad hoc and TestFlight builds use production
 
-export type PushPrefs = { myActivity: boolean; partnerActivity: boolean; messages: boolean };
+export type PushPrefs = { myActivity: boolean; partnerActivity: boolean; messages: boolean; transfers: boolean };
 
-export const DEFAULT_PREFS: PushPrefs = { myActivity: true, partnerActivity: true, messages: true };
+export const DEFAULT_PREFS: PushPrefs = { myActivity: true, partnerActivity: true, messages: true, transfers: true };
 
 export type PushMessage = {
   title: string;
@@ -33,6 +33,7 @@ export function parsePrefs(value: unknown): PushPrefs {
     myActivity: raw.myActivity !== false,
     partnerActivity: raw.partnerActivity !== false,
     messages: raw.messages !== false,
+    transfers: raw.transfers !== false,
   };
 }
 
@@ -127,23 +128,38 @@ export type ActivityTxn = {
   personal_finance_category?: { primary?: string } | null;
 };
 
-/// Which brand-new transactions are news: not moves between accounts, not the posted copy of a
-/// pending charge already announced, and dated within the last three days (a bank's history is not news).
+/// Cash App, Zelle and moves between accounts. They notify unless the person turned them off.
+export function isTransfer(t: ActivityTxn): boolean {
+  const primary = t.personal_finance_category?.primary ?? "";
+  return primary === "TRANSFER_IN" || primary === "TRANSFER_OUT";
+}
+
+/// Which brand-new transactions are news: not the posted copy of a pending charge already
+/// announced, and dated within the last three days (a bank's history is not news).
 export function newsworthy(txns: ActivityTxn[], now = new Date()): ActivityTxn[] {
   const cutoff = new Date(now.getTime() - 3 * 86_400_000).toISOString().slice(0, 10);
   return txns
     .filter((t) => {
-      const primary = t.personal_finance_category?.primary ?? "";
-      if (primary === "TRANSFER_IN" || primary === "TRANSFER_OUT") return false;
       if (t.pending_transaction_id) return false;
       return t.date >= cutoff;
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/// "PMNT RCVD 12/15 CASH APP*NICHOLAS SHER" reads as "Cash App · Nicholas Sher" (as on the phone).
+export function displayName(t: ActivityTxn): string {
+  const merchant = (t.merchant_name ?? "").trim();
+  if (merchant) return merchant;
+  const at = t.name.toUpperCase().lastIndexOf("CASH APP*");
+  if (at < 0) return t.name;
+  const words = t.name.slice(at + 9).split(/[^A-Za-z]+/).filter(Boolean).slice(0, 2)
+    .map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase());
+  return words.length > 0 ? `Cash App · ${words.join(" ")}` : "Cash App";
+}
+
 /// The words for one charge or deposit. Plaid amounts are positive for money out.
 export function activityMessage(t: ActivityTxn, who: string): PushMessage {
-  const merchant = (t.merchant_name ?? "").trim() || t.name;
+  const merchant = displayName(t);
   const mine = who === "You";
   if (t.amount < 0) {
     return { title: `${who} got ${formatMoney(-t.amount)}`, body: `From ${merchant}`, transactionId: t.transaction_id, thread: mine ? "activity-mine" : "activity-partner" };
