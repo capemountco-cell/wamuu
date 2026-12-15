@@ -61,6 +61,7 @@ targets:
           - fetch
           - processing
           - remote-notification
+          - audio
         BGTaskSchedulerPermittedIdentifiers:
           - com.wamu.app.refresh
           - com.wamu.app.sync

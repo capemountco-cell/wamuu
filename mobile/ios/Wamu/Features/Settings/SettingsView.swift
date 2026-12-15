@@ -154,6 +154,20 @@ struct SettingsView: View {
 
                 if session.mode == .live {
                     Section {
+                        Toggle(isOn: $session.keepAwake) {
+                            settingLabel("Stay awake", "Check for news every minute while WAMU is closed", icon: .bolt)
+                        }
+                        .onChange(of: session.keepAwake) { _, _ in model.updateKeepAwake(appActive: true) }
+                    } header: {
+                        Text("Background")
+                    } footer: {
+                        Text("Keeps WAMU running by playing silence, so new charges and notes arrive within a minute even without Apple push. It uses more battery: see Settings, Battery on your iPhone. Swiping WAMU away turns it off until you open WAMU again, and a phone call can pause it.")
+                    }
+                    .tint(FlatIcon.Ink.mint)
+                }
+
+                if session.mode == .live {
+                    Section {
                         TextField("Server address", text: $session.serverURL)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

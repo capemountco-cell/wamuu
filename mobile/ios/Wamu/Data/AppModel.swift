@@ -288,6 +288,40 @@ final class AppModel {
         scheduleBackgroundRefresh()
     }
 
+    // MARK: - Keep awake
+
+    @ObservationIgnored private var awakeLoop: Task<Void, Never>?
+
+    /// Starts or stops the silent audio that keeps WAMU running (Settings, Background), and while
+    /// the app is in the background, checks for news every minute. In the foreground the screen's
+    /// own 30-second check runs instead.
+    func updateKeepAwake(appActive: Bool) {
+        let on = session.mode == .live && session.keepAwake
+        if on {
+            KeepAwake.shared.start()
+        } else {
+            KeepAwake.shared.stop()
+        }
+        awakeLoop?.cancel()
+        awakeLoop = nil
+        guard on, !appActive else { return }
+        awakeLoop = Task { [weak self] in
+            var tick = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self, !Task.isCancelled else { return }
+                tick += 1
+                // The server hears from Plaid as soon as a bank has news, so reading it is enough;
+                // every half hour also ask Plaid directly, in case a webhook went missing.
+                if tick % 30 == 0 {
+                    await self.backgroundRefresh()
+                } else {
+                    await self.checkForUpdates()
+                }
+            }
+        }
+    }
+
     // MARK: - Push
 
     /// iOS handed over this phone's push token (signed builds only).

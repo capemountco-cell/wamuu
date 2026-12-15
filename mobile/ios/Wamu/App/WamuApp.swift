@@ -107,6 +107,9 @@ struct RootView: View {
             if phase == .active, session.mode != .onboarding {
                 Task { await model.refresh() }
             }
+            if phase == .active || phase == .background {
+                model.updateKeepAwake(appActive: phase == .active)
+            }
             if phase == .background {
                 model.scheduleBackgroundRefresh()
             }
