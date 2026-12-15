@@ -1,8 +1,9 @@
 import Foundation
 import UserNotifications
 
-/// Local notifications for smart alerts and partner messages. Remote push needs a paid Apple
-/// developer account, so alerts are produced on-device after each sync (including background refresh).
+/// Notifications on the phone. Smart alerts are always worked out on-device after each sync. New
+/// charges and partner notes come as Apple pushes from the server when the build is signed with
+/// push and the server has an APNs key; otherwise the phone posts those itself after each sync.
 final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationService()
 

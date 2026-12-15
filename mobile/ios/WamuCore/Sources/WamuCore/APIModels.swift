@@ -203,6 +203,35 @@ public struct SharingRequest: Codable, Sendable {
     public init(enabled: Bool) { self.enabled = enabled }
 }
 
+/// Which pushes the server sends this person. Smart alerts stay on the phone.
+public struct PushPrefsDTO: Codable, Sendable, Equatable {
+    public var myActivity: Bool
+    public var partnerActivity: Bool
+    public var messages: Bool
+
+    public init(myActivity: Bool, partnerActivity: Bool, messages: Bool) {
+        self.myActivity = myActivity
+        self.partnerActivity = partnerActivity
+        self.messages = messages
+    }
+}
+
+public struct PushRegisterRequest: Codable, Sendable {
+    /// The phone's Apple push token as hex.
+    public var token: String
+    public var prefs: PushPrefsDTO
+
+    public init(token: String, prefs: PushPrefsDTO) {
+        self.token = token
+        self.prefs = prefs
+    }
+}
+
+public struct PushRegisterResponse: Codable, Sendable {
+    /// True when the server will send this phone's activity and note pushes itself.
+    public var pushEnabled: Bool
+}
+
 public struct OwnershipRequest: Codable, Sendable {
     public var accountId: String
     public var isJoint: Bool

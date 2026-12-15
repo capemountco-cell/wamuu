@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct WamuApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     private let session: Session
     private let model: AppModel
 
@@ -11,6 +12,7 @@ struct WamuApp: App {
         let session = Session()
         self.session = session
         self.model = AppModel(session: session)
+        AppDelegate.model = model
         NotificationService.shared.configure()
         Self.styleSystemBars()
         Self.registerSyncTask(model: model)
@@ -57,6 +59,36 @@ struct WamuApp: App {
     }
 }
 
+/// Apple push: registers this phone with the WAMU server and wakes the app when a push arrives.
+/// Builds without the push entitlement (unsigned or free-account installs) simply never get a token.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor static var model: AppModel?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.registerForRemoteNotifications()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let token = deviceToken.map { String(format: "%02x", $0) }.joined()
+        Task { @MainActor in
+            await AppDelegate.model?.didReceivePushToken(token)
+        }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // No push entitlement in this build: the app keeps its own notifications and background refresh.
+    }
+
+    /// The server sent news (a new charge, a note): bring the data and alerts up to date.
+    @MainActor
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        guard let model = AppDelegate.model else { return .noData }
+        await model.backgroundRefresh(fromPush: true)
+        return .newData
+    }
+}
+
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
@@ -75,9 +107,17 @@ struct RootView: View {
             if phase == .active, session.mode != .onboarding {
                 Task { await model.refresh() }
             }
+            if phase == .active || phase == .background {
+                model.updateKeepAwake(appActive: phase == .active)
+            }
             if phase == .background {
                 model.scheduleBackgroundRefresh()
             }
+        }
+        .onChange(of: session.mode) { _, _ in
+            // Start Stay awake as soon as someone finishes setting up (and stop it on sign out),
+            // while the app is still in front.
+            model.updateKeepAwake(appActive: scenePhase == .active)
         }
         .task(id: scenePhase == .active && session.mode == .live) {
             // While the app is open: pick up what the server has every 30 seconds, and ask the

@@ -24,14 +24,21 @@ jobs:
       - name: Type-check edge function
         working-directory: mobile/server/supabase/functions/wamu-api
         run: deno check index.ts
-      - name: Test AI insight guards
+      - name: Type-check push
         working-directory: mobile/server/supabase/functions/wamu-api
-        run: deno test insights_test.ts
+        run: deno check push.ts
+      - name: Test AI insight guards and push
+        working-directory: mobile/server/supabase/functions/wamu-api
+        run: deno test --allow-env insights_test.ts push_test.ts
 
   ios:
     name: Build, test and package
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
+    env:
+      # Signed ad hoc build (Apple push works) when the App Store Connect key is in the repo's secrets.
+      SIGNED: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' }}
+      WAMU_BUNDLE_ID: ${{ vars.WAMU_BUNDLE_ID != '' && vars.WAMU_BUNDLE_ID || 'com.wamu.app' }}
     defaults:
       run:
         working-directory: mobile/ios
@@ -78,6 +85,7 @@ jobs:
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: Build unsigned Release app
+        if: env.SIGNED != 'true'
         run: |
           set -o pipefail
           xcodebuild build \
@@ -90,7 +98,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | tee build.log | grep -E "error:|\*\* BUILD" || true
           grep -q "\*\* BUILD SUCCEEDED \*\*" build.log
 
-      - name: Package .ipa
+      - name: Package unsigned .ipa
+        if: env.SIGNED != 'true'
         run: |
           APP=build/release/Build/Products/Release-iphoneos/Wamu.app
           test -d "$APP"
@@ -100,6 +109,54 @@ jobs:
           zip -qry WAMU.ipa Payload
           ls -lh WAMU.ipa
           unzip -l WAMU.ipa | grep -E "Wamu.app/(Wamu|Info.plist)$"
+
+      - name: Build signed ad hoc .ipa
+        if: env.SIGNED == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          KEY="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # Xcode signs with your team: it registers the app ID with push, makes the certificate and
+          # an ad hoc profile that includes every iPhone registered in your developer account.
+          xcodebuild archive \
+            -project Wamu.xcodeproj \
+            -scheme Wamu \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Wamu.xcarchive \
+            "${AUTH[@]}" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" WAMU_BUNDLE_ID="$WAMU_BUNDLE_ID" | tee build.log | grep -E "error:|\*\* ARCHIVE" || true
+          grep -q "\*\* ARCHIVE SUCCEEDED \*\*" build.log
+          cat > build/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>release-testing</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath build/Wamu.xcarchive \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -exportPath build/export \
+            "${AUTH[@]}" | tee -a build.log | grep -E "error:|\*\* EXPORT" || true
+          grep -q "\*\* EXPORT SUCCEEDED \*\*" build.log
+          rm -f "$KEY"
+          cp build/export/*.ipa WAMU.ipa
+          ls -lh WAMU.ipa
+          # Show what the phone will check: the push entitlement and the iPhones this build installs on.
+          rm -rf Payload && unzip -q WAMU.ipa
+          codesign -d --entitlements - Payload/Wamu.app 2>/dev/null | grep -A1 -E "aps-environment|application-identifier" || true
+          security cms -D -i Payload/Wamu.app/embedded.mobileprovision | plutil -extract ProvisionedDevices json -o - - || true
 
       - name: Upload .ipa
         uses: actions/upload-artifact@v4

@@ -38,6 +38,14 @@ final class Session {
     var notifyMyActivity: Bool { didSet { defaults.set(notifyMyActivity, forKey: Keys.notifyMyActivity) } }
     /// A push each time my partner spends or gets paid on an account I can see.
     var notifyPartnerActivity: Bool { didSet { defaults.set(notifyPartnerActivity, forKey: Keys.notifyPartnerActivity) } }
+    /// Stay running in the background by playing silence, checking for news every minute. Uses battery. On by default.
+    var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: Keys.keepAwake) } }
+    /// This phone's Apple push token (hex), once iOS hands one over. Signed builds only.
+    var pushToken: String? { didSet { defaults.set(pushToken, forKey: Keys.pushToken) } }
+    /// True while the server sends activity and note pushes itself, so the phone stays quiet about them.
+    var serverPushActive: Bool { didSet { defaults.set(serverPushActive, forKey: Keys.serverPushActive) } }
+    /// What the server last accepted (person, token and settings), so it is only sent again when something changes.
+    var pushRegistration: String? { didSet { defaults.set(pushRegistration, forKey: Keys.pushRegistration) } }
     /// When each bank account first appeared on this phone. History from before then never notifies.
     var accountsFirstSeen: [String: Date] {
         didSet { defaults.set(accountsFirstSeen.mapValues(\.timeIntervalSince1970), forKey: Keys.accountsFirstSeen) }
@@ -65,6 +73,10 @@ final class Session {
         splittingEnabled = defaults.bool(forKey: Keys.splittingEnabled)
         notifyMyActivity = defaults.object(forKey: Keys.notifyMyActivity) as? Bool ?? true
         notifyPartnerActivity = defaults.object(forKey: Keys.notifyPartnerActivity) as? Bool ?? true
+        pushToken = defaults.string(forKey: Keys.pushToken)
+        keepAwake = defaults.object(forKey: Keys.keepAwake) as? Bool ?? true
+        serverPushActive = defaults.bool(forKey: Keys.serverPushActive)
+        pushRegistration = defaults.string(forKey: Keys.pushRegistration)
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]
         accountsFirstSeen = seen.mapValues { Date(timeIntervalSince1970: $0) }
     }
@@ -88,7 +100,7 @@ final class Session {
 
     func reset() {
         token = nil
-        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen, Keys.jointEnabled] {
+        for key in [Keys.mode, Keys.myId, Keys.myName, Keys.partnerName, Keys.inviteCode, Keys.hasHousehold, Keys.lastSync, Keys.cursor, Keys.myColor, Keys.partnerColor, Keys.accountsFirstSeen, Keys.jointEnabled, Keys.serverPushActive, Keys.pushRegistration] {
             defaults.removeObject(forKey: key)
         }
         mode = .onboarding
@@ -103,6 +115,8 @@ final class Session {
         partnerColorHex = nil
         accountsFirstSeen = [:]
         jointEnabled = false
+        serverPushActive = false
+        pushRegistration = nil
     }
 
     private enum Keys {
@@ -127,6 +141,10 @@ final class Session {
         static let splittingEnabled = "wamu.splittingEnabled"
         static let notifyMyActivity = "wamu.notifyMyActivity"
         static let notifyPartnerActivity = "wamu.notifyPartnerActivity"
+        static let pushToken = "wamu.pushToken"
+        static let keepAwake = "wamu.keepAwake"
+        static let serverPushActive = "wamu.serverPushActive"
+        static let pushRegistration = "wamu.pushRegistration"
     }
 }
 
