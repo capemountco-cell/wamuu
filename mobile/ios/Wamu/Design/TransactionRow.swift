@@ -114,17 +114,17 @@ struct TransactionRow: View {
             FlatIconTile(kind: FlatIcon.kind(for: txn.category), size: 46)
             VStack(alignment: .leading, spacing: 3) {
                 Text(txn.merchant)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 17, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color.wamuInk)
                     .lineLimit(1)
                 if let flag {
                     Text(flagLine(flag, owner: owner))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .heavy, design: .rounded))
                         .foregroundStyle(flag.isUrgent ? Color.wamuRed : Color.wamuGold)
                         .lineLimit(1)
                 } else {
                     Text(subline(owner: owner))
-                        .font(.system(size: 13))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.wamuMuted)
                         .lineLimit(1)
                 }
@@ -132,20 +132,23 @@ struct TransactionRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 3) {
                 Text(Money.formatSigned(transactionAmount: txn.amount))
-                    .font(.system(size: 16, weight: isIncome ? .bold : .semibold).monospacedDigit())
+                    .font(.system(size: 17, weight: .black, design: .rounded).monospacedDigit())
                     .foregroundStyle(isIncome ? Color.wamuGreen : Color.wamuInk)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     if let balanceAfter, !txn.pending {
                         Text(Money.format(balanceAfter))
-                            .font(.system(size: 12).monospacedDigit())
+                            .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(Color.wamuDim)
                             .accessibilityLabel("Balance after, \(Money.format(balanceAfter))")
                     }
                     if txn.messageCount > 0 {
                         Label("\(txn.messageCount)", systemImage: txn.unreadCount > 0 ? "bubble.left.fill" : "bubble.left")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 11, weight: .heavy, design: .rounded))
                             .foregroundStyle(txn.unreadCount > 0 ? Color.wamuBlue : Color.wamuDim)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Color.wamuTileSky, in: Capsule())
                             .labelStyle(.titleAndIcon)
                     }
                     if txn.reviewed {
@@ -157,8 +160,8 @@ struct TransactionRow: View {
                 }
             }
         }
-        .padding(.vertical, 6)
-        .frame(minHeight: 56)
+        .padding(.vertical, 8)
+        .frame(minHeight: 60)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }

@@ -73,9 +73,6 @@ struct MeView: View {
                         alertsSection
                     }
                     accountsSection(mine)
-                    if session.jointEnabled {
-                        togetherCard(household: household)
-                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 22)
@@ -284,40 +281,6 @@ struct MeView: View {
             }
         }
     }
-
-    private func togetherCard(household: Household) -> some View {
-        let balance = model.ledger().balance
-        let partner = session.partnerName?.split(separator: " ").first.map(String.init) ?? "your partner"
-        let partnerPerson = people.first { !$0.isMe }
-        return Button { selectTab(.together) } label: {
-            HStack(spacing: 12) {
-                HStack(spacing: -10) {
-                    PersonAvatar(name: session.myName, photo: myPerson?.avatarData, color: household.colors.mine, softColor: household.colors.mineSoft, size: 36)
-                    PersonAvatar(name: session.partnerName ?? "Partner", photo: partnerPerson?.avatarData, color: household.colors.partner, softColor: household.colors.partnerSoft, size: 36)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Together with \(partner)")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color.wamuMuted)
-                    if abs(balance) < 0.005 {
-                        Text("You're all square").font(.subheadline.weight(.bold)).foregroundStyle(Color.wamuInk)
-                    } else if balance > 0 {
-                        (Text("\(partner) owes you ") + Text(Money.format(balance)).foregroundColor(household.colors.mine))
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Color.wamuInk)
-                    } else {
-                        (Text("You owe \(partner) ") + Text(Money.format(-balance)).foregroundColor(household.colors.partner))
-                            .font(.subheadline.weight(.bold)).foregroundStyle(Color.wamuInk)
-                    }
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.wamuMuted)
-            }
-            .frame(minHeight: Metrics.minTouch)
-            .wamuCard(padding: 14)
-        }
-        .buttonStyle(.plain)
-    }
-}
 
 /// Totals for the accounts that are only yours.
 struct PersonalSummary {

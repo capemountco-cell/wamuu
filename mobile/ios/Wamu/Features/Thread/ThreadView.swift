@@ -22,10 +22,7 @@ struct ThreadView: View {
         _matches = Query(filter: #Predicate<Txn> { $0.id == transactionId })
     }
 
-    private var quickReplies: [String] {
-        let base = ["Looks right", "What was this for?", "Can we cancel this?"]
-        return session.splittingEnabled ? base + ["Let's split it"] : base
-    }
+    private let quickReplies = ["Looks right", "What was this for?", "Can we cancel this?"]
 
     var body: some View {
         let household = Household(accounts: accounts, session: session)
@@ -62,7 +59,7 @@ struct ThreadView: View {
                                               isMine: message.authorId == session.myId,
                                               authorName: model.name(forPerson: message.authorId),
                                               photo: people.first { $0.id == message.authorId }?.avatarData,
-                                              color: message.authorId == session.myId ? Color.wamuBlue : household.color(.partner),
+                                              color: message.authorId == session.myId ? Color.wamuPink : household.color(.partner),
                                               softColor: household.softColor(message.authorId == session.myId ? .mine : .partner))
                                     .id(message.id)
                             }
@@ -82,11 +79,6 @@ struct ThreadView: View {
                 }
                 .safeAreaInset(edge: .bottom) { composer(txn: txn) }
                 .toolbar {
-                    if session.splittingEnabled, session.jointEnabled, household.ownership(txn) != .joint {
-                        ToolbarItem(placement: .primaryAction) {
-                            SplitMenu(txn: txn, tint: household.color(household.ownership(txn)))
-                        }
-                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             Task { await model.setReviewed(!txn.reviewed, txn: txn) }
@@ -124,9 +116,9 @@ struct ThreadView: View {
         let owner = household.ownership(txn)
         let alert = alerts.first { $0.transactionId == txn.id }
         return VStack(spacing: 12) {
-            CategoryIcon(category: txn.category, ownerColor: household.color(owner), size: 56)
+            CategoryIcon(category: txn.category, ownerColor: household.color(owner), size: 80)
             Text(txn.merchant)
-                .font(.system(size: 18, weight: .semibold))
+                .font(WamuFont.hero(30))
                 .foregroundStyle(Color.wamuInk)
                 .multilineTextAlignment(.center)
             Text(Money.formatSigned(transactionAmount: txn.amount))
@@ -144,7 +136,7 @@ struct ThreadView: View {
                     Text(txn.rawName).font(.caption.monospaced())
                 }
             }
-            .font(.footnote)
+            .font(.system(size: 14, weight: .bold, design: .rounded))
             .foregroundStyle(Color.wamuMuted)
             .multilineTextAlignment(.center)
             if let alert {
@@ -158,7 +150,7 @@ struct ThreadView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(Color(hex: 0xF6F6F7), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(alert.urgent ? Color.wamuRedSoft : Color.wamuGoldSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
         .frame(maxWidth: .infinity)
@@ -175,13 +167,12 @@ struct ThreadView: View {
                             Button(reply) {
                                 Task { await model.send(message: reply, on: txn) }
                             }
-                            .font(.subheadline.weight(.medium))
+                            .font(.system(size: 15, weight: .heavy, design: .rounded))
                             .foregroundStyle(Color.wamuInk)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
-                            .background(Color.wamuCard, in: Capsule())
-                            .overlay(Capsule().stroke(Color.wamuLine, lineWidth: 1))
+                            .padding(.horizontal, 16)
                             .frame(minHeight: Metrics.minTouch)
+                            .background(Color.wamuCard, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.wamuEdge, lineWidth: 2))
                         }
                     }
                     .padding(.horizontal, 16)
@@ -191,28 +182,32 @@ struct ThreadView: View {
                 TextField("Add a note…", text: $draft, axis: .vertical)
                     .lineLimit(1...5)
                     .focused($composerFocused)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 13)
+                    .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.wamuEdge, lineWidth: 2))
                 Button {
                     let text = draft
                     draft = ""
                     Task { await model.send(message: text, on: txn) }
                 } label: {
+                    let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 19, weight: .black))
                         .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.wamuMuted.opacity(0.4) : Color.wamuNavy, in: Circle())
+                        .frame(width: 48, height: 48)
+                        .background(Circle().fill(empty ? Color.wamuSilver : Color.wamuPink))
+                        .background(Circle().fill(empty ? Color.wamuEdge : Color.wamuPinkEdge).offset(y: 4))
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel("Send")
             }
             .padding(.horizontal, 16)
         }
-        .padding(.vertical, 10)
-        .background(.bar)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
+        .background(Color.wamuCream)
     }
 }
 
@@ -222,53 +217,11 @@ private struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(color.opacity(0.12), in: Capsule())
-    }
-}
-
-/// Split a transaction with your partner, change the split, or stop splitting it.
-struct SplitMenu: View {
-    var txn: Txn
-    var tint: Color
-
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Menu {
-            ForEach([50, 60, 40, 100], id: \.self) { percent in
-                Button {
-                    Task { await model.setSplit(percent, txn: txn) }
-                } label: {
-                    if txn.splitPercent == percent {
-                        Label(SplitMenu.label(percent), systemImage: "checkmark")
-                    } else {
-                        Text(SplitMenu.label(percent))
-                    }
-                }
-            }
-            if txn.splitPercent != nil {
-                Button("Stop splitting", role: .destructive) {
-                    Task { await model.setSplit(nil, txn: txn) }
-                }
-            }
-        } label: {
-            Label(txn.splitPercent.map { "Split \($0)%" } ?? "Split", systemImage: "person.2.fill")
-                .labelStyle(.titleAndIcon)
-        }
-        .tint(tint)
-    }
-
-    /// The other person's share, said plainly.
-    static func label(_ percent: Int) -> String {
-        switch percent {
-        case 100: return "They owe all of it"
-        case 50: return "Split 50/50"
-        default: return "They owe \(percent)%"
-        }
+            .font(.system(size: 13, weight: .heavy, design: .rounded))
+            .foregroundStyle(Color.wamuInk)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(color.opacity(0.16), in: Capsule())
     }
 }
 
@@ -280,6 +233,11 @@ struct MessageBubble: View {
     var color: Color
     var softColor: Color
 
+    private var bubble: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: 22, bottomLeadingRadius: isMine ? 22 : 8,
+                               bottomTrailingRadius: isMine ? 8 : 22, topTrailingRadius: 22, style: .continuous)
+    }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if isMine { Spacer(minLength: 48) }
@@ -288,13 +246,12 @@ struct MessageBubble: View {
             }
             VStack(alignment: isMine ? .trailing : .leading, spacing: 3) {
                 Text(message.body)
-                    .font(.body)
+                    .font(.system(size: 16, weight: isMine ? .heavy : .bold, design: .rounded))
                     .foregroundStyle(isMine ? .white : Color.wamuInk)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(isMine ? color : Color(hex: 0xF2F3F6),
-                                in: UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: isMine ? 18 : 4,
-                                                           bottomTrailingRadius: isMine ? 4 : 18, topTrailingRadius: 18, style: .continuous))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(isMine ? color : Color.wamuCard, in: bubble)
+                    .overlay(bubble.stroke(isMine ? Color.clear : Color.wamuEdge, lineWidth: 2))
                 if message.isPendingUpload {
                     Label("Sending…", systemImage: "clock")
                         .font(.caption2)

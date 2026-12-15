@@ -124,19 +124,19 @@ private struct WelcomeView: View {
                 .ignoresSafeArea()
             VStack(alignment: .leading, spacing: 24) {
                 Text("wamu")
-                    .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Color.wamuInk)
+                    .font(.system(size: 24, weight: .black, design: .rounded))
+                    .foregroundStyle(Color.wamuPink)
                 Spacer()
                 (Text("Your money,\n").foregroundStyle(Color.wamuInk)
-                    + Text("together when\nyou want it").foregroundStyle(WamuGradient.words))
-                    .font(.system(size: 40, weight: .medium))
-                    .tracking(-1)
+                    + Text("together").foregroundStyle(WamuGradient.words))
+                    .font(.system(size: 44, weight: .black, design: .rounded))
+                    .tracking(-0.8)
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 14) {
-                    FeatureLine(symbol: "lock", text: "Every bank in one private view")
-                    FeatureLine(symbol: "bell", text: "Warnings before an account goes overdrawn")
-                    FeatureLine(symbol: "magnifyingglass", text: "Subscriptions and strange charges spotted for you")
-                    FeatureLine(symbol: "person.2", text: "Share accounts with your partner only if you choose")
+                    FeatureLine(kind: .bank, text: "Every account, both of you, in one place")
+                    FeatureLine(kind: .bell, text: "Warnings before an account goes overdrawn")
+                    FeatureLine(kind: .starburst, text: "Subscriptions and strange charges spotted for you")
+                    FeatureLine(kind: .chat, text: "Leave each other notes on any transaction")
                 }
                 Spacer()
                 Button("Get started", action: onStart)
@@ -150,20 +150,27 @@ private struct WelcomeView: View {
 }
 
 private struct FeatureLine: View {
-    var symbol: String
+    enum Kind { case bank, bell, starburst, chat }
+    var kind: Kind
     var text: String
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .frame(width: 38, height: 38)
-                .background(Color.wamuCard, in: Circle())
-                .overlay(Circle().stroke(Color.wamuLine, lineWidth: 1))
+            FlatIconTile(kind: icon, size: 46)
             Text(text)
-                .font(.body.weight(.medium))
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(Color.wamuInk)
+    }
+
+    private var icon: FlatIcon.Kind {
+        switch kind {
+        case .bank: return .wallet
+        case .bell: return .bell
+        case .starburst: return .starburst
+        case .chat: return .chat
+        }
     }
 }
 
@@ -175,18 +182,13 @@ struct OnboardingPage<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Color.wamuInk)
-                    .frame(width: Metrics.minTouch, height: Metrics.minTouch)
-            }
-            .accessibilityLabel("Back")
+            RoundIconButton(symbol: "chevron.left", label: "Back", action: onBack)
             Text(title)
-                .font(WamuFont.display(34, weight: .bold))
+                .font(WamuFont.hero(34))
+                .tracking(-0.6)
                 .foregroundStyle(Color.wamuInk)
             Text(subtitle)
-                .font(.body)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.wamuMuted)
             content
         }
@@ -205,14 +207,16 @@ struct LabeledField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(label)
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .tracking(0.9)
+                .textCase(.uppercase)
                 .foregroundStyle(Color.wamuMuted)
             TextField(prompt, text: $text)
-                .font(.title3)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 54)
-                .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
+                .font(.system(size: 20, weight: .heavy, design: .rounded))
+                .padding(.horizontal, 18)
+                .frame(minHeight: 58)
+                .background(ChunkySurface(radius: 18))
+                .padding(.bottom, Metrics.edgeDepth)
         }
     }
 }
@@ -229,22 +233,24 @@ private struct ChoiceCard: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(isSelected ? Color.wamuCream : Color.wamuInk)
-                    .frame(width: 44, height: 44)
-                    .background(isSelected ? Color.wamuInk : Color.wamuSection, in: Circle())
+                    .foregroundStyle(isSelected ? Color.wamuRed : Color.wamuInk)
+                    .frame(width: 46, height: 46)
+                    .background(isSelected ? Color.wamuPinkSoft : Color.wamuSection, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(Color.wamuInk)
-                    Text(detail).font(.subheadline).foregroundStyle(Color.wamuMuted)
+                    Text(title).font(.system(size: 17, weight: .heavy, design: .rounded)).foregroundStyle(Color.wamuInk)
+                    Text(detail).font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Color.wamuMuted)
                 }
                 Spacer()
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isSelected ? Color.wamuInk : Color.wamuLine)
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.wamuPink : Color.wamuSilver)
             }
-            .padding(16)
-            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuLine, lineWidth: 1))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(isSelected ? Color.wamuInk : Color.wamuLine, lineWidth: isSelected ? 1.5 : 1))
+            .padding(18)
+            .background(ChunkySurface(fill: isSelected ? Color(hex: 0xFFF7F9) : .wamuCard,
+                                      edge: isSelected ? Color(hex: 0xE9A3B6) : .wamuEdge))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous)
+                .strokeBorder(isSelected ? Color.wamuPink : Color.clear, lineWidth: 2))
+            .padding(.bottom, Metrics.edgeDepth)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

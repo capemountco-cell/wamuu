@@ -104,26 +104,11 @@ struct SettingsView: View {
                 } header: {
                     Text("Notifications")
                 }
-                .tint(FlatIcon.Ink.mint)
+                .tint(Color.wamuGreen)
                 .onChange(of: [session.notifyMyActivity, session.notifyPartnerActivity, session.notifyMessages, session.notifyTransfers]) { _, _ in
                     // The server sends these pushes, so it needs to know what this person wants.
                     Task { await model.registerPushIfNeeded() }
                 }
-
-                Section {
-                    Toggle(isOn: $session.splittingEnabled) {
-                        settingLabel("Splitting", session.splittingEnabled
-                                     ? "On: split charges and track who owes whom"
-                                     : "Off: everything you share is joint",
-                                     icon: .split)
-                    }
-                    .disabled(!session.jointEnabled)
-                } header: {
-                    Text("Shared money")
-                } footer: {
-                    Text("Most couples share everything, so splitting starts off. Turn it on only if you keep a running tab of who owes whom.")
-                }
-                .tint(FlatIcon.Ink.mint)
 
                 Section {
                     Toggle("Deposit notifications", isOn: $session.notifyDeposits)
@@ -153,7 +138,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("WAMU checks your balances, upcoming bills, new charges and deposits after every refresh, including in the background. Money moved between your own accounts doesn't count as a deposit.")
                 }
-                .tint(FlatIcon.Ink.mint)
+                .tint(Color.wamuGreen)
 
                 if session.mode == .live {
                     Section {
@@ -166,7 +151,7 @@ struct SettingsView: View {
                     } footer: {
                         Text("Keeps WAMU running by playing silence, so new charges and notes arrive within a minute even without Apple push. It uses more battery: see Settings, Battery on your iPhone. Swiping WAMU away turns it off until you open WAMU again, and a phone call can pause it.")
                     }
-                    .tint(FlatIcon.Ink.mint)
+                    .tint(Color.wamuGreen)
                 }
 
                 if session.mode == .live {
@@ -194,7 +179,7 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(Color.wamuPanel.ignoresSafeArea())
+            .background(Color.wamuCream.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -221,12 +206,12 @@ struct SettingsView: View {
     private func settingLabel(_ title: String, _ detail: String, icon: FlatIcon.Kind? = nil) -> some View {
         HStack(spacing: 12) {
             if let icon {
-                FlatIconTile(kind: icon, size: 38)
+                FlatIconTile(kind: icon, size: 44)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).fontWeight(.semibold)
+                Text(title).font(.system(size: 17, weight: .heavy, design: .rounded))
                 Text(detail)
-                    .font(.footnote)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.wamuMuted)
             }
         }
