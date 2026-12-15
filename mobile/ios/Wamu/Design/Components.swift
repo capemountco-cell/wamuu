@@ -9,7 +9,7 @@ struct AvatarView: View {
 
     var body: some View {
         Text(initials)
-            .font(.system(size: size * 0.38, weight: .medium))
+            .font(.system(size: size * 0.38, weight: .heavy, design: .rounded))
             .foregroundStyle(Color(hex: 0xF3F3F4))
             .frame(width: size, height: size)
             .background(color, in: Circle())
@@ -42,7 +42,7 @@ struct PersonAvatar: View {
             } else {
                 softColor
                 Text(initials)
-                    .font(.system(size: size * 0.36, weight: .medium))
+                    .font(.system(size: size * 0.36, weight: .heavy, design: .rounded))
                     .foregroundStyle(color)
             }
         }
@@ -87,13 +87,13 @@ struct SectionHeader: View {
     var body: some View {
         HStack {
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(1.5)
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .tracking(0.9)
                 .foregroundStyle(Color.wamuMuted)
             Spacer()
             if let trailing {
                 Text(trailing)
-                    .font(.caption.weight(.semibold))
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.wamuMuted)
             }
         }
@@ -111,12 +111,12 @@ struct FilterChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline)
-                .foregroundStyle(isSelected ? Color(hex: 0xF3F3F4) : Color.wamuInk)
+                .font(.system(size: 15, weight: .heavy, design: .rounded))
+                .foregroundStyle(isSelected ? Color.white : Color.wamuInk)
                 .padding(.horizontal, 16)
                 .frame(minHeight: Metrics.minTouch)
-                .background(isSelected ? Color.wamuInk : Color.wamuCard, in: Capsule())
-                .overlay(Capsule().stroke(isSelected ? Color.clear : Color.wamuLine, lineWidth: 1))
+                .background(isSelected ? Color.wamuNavy : Color.wamuCard, in: Capsule())
+                .overlay(Capsule().strokeBorder(isSelected ? Color.wamuNavy : Color.wamuEdge, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -137,19 +137,18 @@ struct WamuSegmented<Value: Hashable>: View {
                     withAnimation(.snappy) { selection = option.0 }
                 } label: {
                     Text(option.1)
-                        .font(.subheadline.weight(isOn ? .semibold : .regular))
+                        .font(.system(size: 15, weight: .heavy, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                        .foregroundStyle(isOn ? Color.wamuInk : Color(hex: 0x55565C))
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(isOn ? Color.white : Color.clear, in: Capsule())
-                        .shadow(color: .black.opacity(isOn ? 0.08 : 0), radius: 2, y: 1)
+                        .foregroundStyle(isOn ? Color.white : Color.wamuInk)
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(isOn ? Color.wamuNavy : Color.clear, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(5)
         .frame(minHeight: Metrics.minTouch)
         .background(Color.wamuSection, in: Capsule())
     }
@@ -174,13 +173,15 @@ struct EmptyStateView: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(Color.wamuInk)
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(Color.wamuPink)
+                .frame(width: 72, height: 72)
+                .background(Color.wamuPinkSoft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             Text(title)
                 .font(WamuFont.display(22))
                 .foregroundStyle(Color.wamuInk)
             Text(message)
-                .font(.subheadline)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(Color.wamuMuted)
                 .multilineTextAlignment(.center)
         }
@@ -212,30 +213,56 @@ struct WavyLine: Shape {
     }
 }
 
-/// Day header for transaction lists: the date centred between two wavy rules.
-/// Today is bold and dark; other days are a quieter grey.
+/// Day header for transaction lists: a small uppercase label on the left.
+/// Today is in ink; other days are muted.
 struct DayDivider: View {
     var title: String
     var emphasized = false
 
     var body: some View {
-        HStack(spacing: 14) {
-            WavyLine()
-                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                .frame(height: 8)
-            Text(title)
-                .font(.system(size: 15, weight: emphasized ? .bold : .medium))
+        HStack {
+            Text(title.uppercased())
+                .font(.system(size: 13, weight: .heavy, design: .rounded))
+                .tracking(0.9)
                 .foregroundStyle(emphasized ? Color.wamuInk : Color.wamuMuted)
                 .lineLimit(1)
-                .fixedSize()
-            WavyLine()
-                .stroke(Color.wamuSilver, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                .frame(height: 8)
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A list row's background when consecutive rows form one chunky card: the first row has the
+/// rounded top, the last the rounded bottom and the raised edge, and each border between rows
+/// doubles as the divider.
+struct CardRowBackground: View {
+    var isFirst: Bool
+    var isLast: Bool
+    var inset: CGFloat = 20
+
+    var body: some View {
+        let radius = Metrics.cardRadius
+        let shape = UnevenRoundedRectangle(topLeadingRadius: isFirst ? radius : 0,
+                                           bottomLeadingRadius: isLast ? radius : 0,
+                                           bottomTrailingRadius: isLast ? radius : 0,
+                                           topTrailingRadius: isFirst ? radius : 0,
+                                           style: .continuous)
+        ZStack {
+            if isLast {
+                shape.fill(Color.wamuEdge).offset(y: Metrics.edgeDepth)
+            }
+            shape.fill(Color.wamuCard)
+            shape.stroke(Color.wamuEdge, lineWidth: 2)
+        }
+        // Rows after the first tuck under the one above, so the borders between them stay 2pt.
+        .padding(.top, isFirst ? 0 : -2)
+        .padding(.bottom, isLast ? Metrics.edgeDepth + 6 : 0)
+        .padding(.horizontal, inset)
     }
 }

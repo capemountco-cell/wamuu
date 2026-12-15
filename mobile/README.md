@@ -97,12 +97,16 @@ balance line draws itself and calendar tiles pop in; all of it respects Reduce M
   action each, and the rest under Good to know. Accounts and Settings open from the top right.
 - **Plan** (right): this month's bills as icon tiles on a calendar, paydays and tight days marked, what's next and
   price increases.
-- **Settings**: notifications for your own activity, your partner's activity, money alerts and notes; and **Splitting**.
+- **Settings**: notifications for your own activity, your partner's activity, transfers and payments, money alerts
+  and notes, and Stay awake.
 
-Splitting is **off** by default: shared money is simply joint. Turning it on (Settings, Shared money, with the joint
-view on) brings back the Split swipe and menu, and a Together card on Home showing who owes whom.
+There is no splitting: the two of you share money as one household, whichever account it sits in. (The server still
+has its old `/split` and `/settle` routes; the app no longer calls them.)
+
+The look: a cream page, white cards with a thick beige border and a raised bottom edge, heavy rounded type, pastel
+icon tiles and raspberry 3D buttons. The colours and card, button and chip styles live in `Wamu/Design/`.
 
 Activity notifications are local, sent after a sync for new charges and deposits (never a linked account's history,
-never transfers between accounts, at most three per sync).
+at most three per sync).
 
 Server routes: `POST /profile`, `POST /split`, `POST /settle`. Schema: `supabase/sql/002_profiles_and_splits.sql`.

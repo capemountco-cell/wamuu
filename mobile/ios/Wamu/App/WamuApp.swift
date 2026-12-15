@@ -29,19 +29,25 @@ struct WamuApp: App {
         }
     }
 
-    /// Flat white bars: the page color behind them, no hairline shadow, bold near-black titles.
+    /// Flat cream bars: the page color behind them, no hairline shadow, heavy rounded plum titles.
     private static func styleSystemBars() {
-        let ink = UIColor(red: 0x1A / 255, green: 0x1B / 255, blue: 0x1F / 255, alpha: 1)
-        let page = UIColor(red: 0xFB / 255, green: 0xFB / 255, blue: 0xFC / 255, alpha: 1)
+        let ink = UIColor(red: 0x2A / 255, green: 0x22 / 255, blue: 0x30 / 255, alpha: 1)
+        let page = UIColor(red: 0xFA / 255, green: 0xF7 / 255, blue: 0xF2 / 255, alpha: 1)
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = page
         nav.shadowColor = .clear
-        nav.titleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
-        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: UIFont.systemFont(ofSize: 34, weight: .bold), .kern: -1]
+        nav.titleTextAttributes = [.foregroundColor: ink, .font: rounded(18, .heavy)]
+        nav.largeTitleTextAttributes = [.foregroundColor: ink, .font: rounded(34, .black), .kern: -0.6]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
+    }
+
+    private static func rounded(_ size: CGFloat, _ weight: UIFont.Weight) -> UIFont {
+        let base = UIFont.systemFont(ofSize: size, weight: weight)
+        guard let descriptor = base.fontDescriptor.withDesign(.rounded) else { return base }
+        return UIFont(descriptor: descriptor, size: size)
     }
 
     var body: some Scene {
@@ -103,6 +109,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut, value: session.mode)
+        .fontDesign(.rounded)
+        .fontWeight(.semibold)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, session.mode != .onboarding {
                 Task { await model.refresh() }
@@ -156,14 +164,13 @@ enum AppTab: Hashable {
     case accounts
     case alerts
     case me
-    case together
     case bills
     case insights
 
     /// Where an older destination lives now.
     var resolved: AppTab {
         switch self {
-        case .home, .overview, .accounts, .alerts, .me, .together, .insights: return .home
+        case .home, .overview, .accounts, .alerts, .me, .insights: return .home
         case .activity: return .activity
         case .plan, .bills: return .plan
         }
@@ -269,58 +276,69 @@ private struct NavigationDepthReporter: ViewModifier {
     }
 }
 
-/// The bottom bar: Today on the left, Plan on the right, and Activity as the big dark button
-/// in the middle (the tab the app opens on).
+/// The bottom bar: a floating white pill with Today on the left, Plan on the right, and
+/// Activity as the raised raspberry button in the middle (the tab the app opens on).
 struct FloatingTabBar: View {
     @Binding var selection: AppTab
     var alertCount: Int
 
     /// Space screens leave at the bottom so their last row clears the bar.
-    static let reservedHeight: CGFloat = 92
+    static let reservedHeight: CGFloat = 104
 
     var body: some View {
-        HStack(alignment: .center) {
-            sideButton(.home, title: "Today", symbol: "house")
+        HStack(alignment: .center, spacing: 0) {
+            sideButton(.home, title: "Today", symbol: "sun.max")
                 .overlay(alignment: .topTrailing) {
                     if alertCount > 0, selection != .home {
-                        Circle().fill(Color.wamuGoldDot).frame(width: 8, height: 8).offset(x: -14, y: 8)
+                        Circle().fill(Color.wamuPink).frame(width: 9, height: 9)
+                            .overlay(Circle().strokeBorder(Color.white, lineWidth: 2))
+                            .offset(x: -28, y: 6)
                             .accessibilityHidden(true)
                     }
                 }
-            Spacer()
-            Button {
-                withAnimation(.snappy) { selection = .activity }
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(Color.wamuNavy)
-                        .frame(width: 64, height: 64)
-                        .shadow(color: Color.wamuNavy.opacity(0.3), radius: 10, y: 8)
-                    ActivityGlyph()
-                        .stroke(.white, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
-                        .frame(width: 26, height: 16)
-                        .offset(x: -2)
-                    Circle().fill(FlatIcon.Ink.butter).frame(width: 7, height: 7).offset(x: 11, y: -1)
-                }
-                .scaleEffect(selection == .activity ? 1 : 0.92)
-                .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .offset(y: -10)
-            .accessibilityLabel("Activity")
-            .accessibilityAddTraits(selection == .activity ? .isSelected : [])
-            Spacer()
+            centerButton
             sideButton(.plan, title: "Plan", symbol: "calendar")
         }
-        .padding(.horizontal, 36)
-        .padding(.top, 14)
-        .padding(.bottom, 4)
+        .padding(.horizontal, 10)
+        .frame(height: 72)
+        .background(Capsule().fill(Color.white))
+        .overlay(Capsule().strokeBorder(Color.wamuEdge, lineWidth: 2))
+        .background(Capsule().fill(Color.wamuEdge).offset(y: 5))
+        .shadow(color: Color(hex: 0x4A4049).opacity(0.12), radius: 16, y: 10)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
         .background(alignment: .bottom) {
             LinearGradient(colors: [Color.wamuCream.opacity(0), Color.wamuCream], startPoint: .top, endPoint: .center)
-                .frame(height: 120)
+                .frame(height: 130)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
+    }
+
+    private var centerButton: some View {
+        let isOn = selection == .activity
+        return Button {
+            withAnimation(.snappy) { selection = .activity }
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 22, weight: .heavy))
+                Text("Activity")
+                    .font(.system(size: 12, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(isOn ? Color.white : Color.wamuInk)
+            .frame(width: 70, height: 70)
+            .background(Circle().fill(isOn ? Color.wamuPink : Color.white))
+            .overlay(Circle().strokeBorder(isOn ? Color.wamuPink : Color.wamuEdge, lineWidth: 2))
+            .background(Circle().fill(isOn ? Color.wamuPinkEdge : Color.wamuEdge).offset(y: 5))
+            .padding(5)
+            .background(Circle().fill(Color.wamuCream))
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .offset(y: -22)
+        .accessibilityLabel("Activity")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func sideButton(_ tab: AppTab, title: String, symbol: String) -> some View {
@@ -328,12 +346,15 @@ struct FloatingTabBar: View {
         return Button {
             withAnimation(.snappy) { selection = tab }
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(isOn ? Color.wamuInk : Color.wamuDim)
-                .frame(width: 64, height: 44)
-                .background(isOn ? Color(hex: 0xEEF0F3) : Color.clear, in: Capsule())
-                .contentShape(Capsule())
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 21, weight: .bold))
+                Text(title)
+                    .font(.system(size: 13, weight: .heavy, design: .rounded))
+            }
+            .foregroundStyle(isOn ? Color.wamuRed : Color.wamuMuted)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

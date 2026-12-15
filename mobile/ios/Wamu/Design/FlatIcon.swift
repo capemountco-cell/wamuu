@@ -217,8 +217,20 @@ struct FlatIconTile: View {
     var body: some View {
         FlatIcon(kind: kind, size: size * 0.6)
             .frame(width: size, height: size)
-            .background(Color(hex: 0xF4F5F7), in: RoundedRectangle(cornerRadius: size * 0.33, style: .continuous))
+            .background(FlatIconTile.tint(kind), in: RoundedRectangle(cornerRadius: size * 0.33, style: .continuous))
             .opacity(faded ? 0.55 : 1)
             .accessibilityHidden(true)
+    }
+
+    /// Each kind sits on its own pastel tile.
+    static func tint(_ kind: FlatIcon.Kind) -> Color {
+        switch kind {
+        case .basket, .banknote, .repeatArrows: return .wamuTileMint
+        case .bowl, .bolt, .coin, .starburst, .personYellow: return .wamuTileButter
+        case .bag, .heart, .bell: return .wamuTilePink
+        case .car, .plane, .shield, .chat, .personBlue: return .wamuTileSky
+        case .wallet, .screen, .split: return .wamuTileLavender
+        case .house: return .wamuTileBeige
+        }
     }
 }

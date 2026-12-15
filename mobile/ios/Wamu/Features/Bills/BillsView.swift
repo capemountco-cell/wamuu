@@ -170,14 +170,14 @@ struct BillsView: View {
                 if isPayday {
                     HStack(spacing: 10) {
                         SignalDot(color: .wamuGreenDot)
-                        Text("Payday").font(.system(size: 15, weight: .medium)).foregroundStyle(Color.wamuGreen)
+                        Text("Payday").font(.system(size: 16, weight: .heavy, design: .rounded)).foregroundStyle(Color.wamuGreen)
                         Spacer()
                     }
                     .frame(minHeight: 44)
                 }
                 if items.isEmpty && !isPayday {
                     Text("No bills on this day.")
-                        .font(.subheadline)
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundStyle(Color.wamuMuted)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -225,8 +225,8 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(SilverGradient.fill, in: RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius, style: .continuous).stroke(Color.wamuGlowLine, lineWidth: 1.5))
+        .background(ChunkySurface())
+        .padding(.bottom, Metrics.edgeDepth)
     }
 }
 
@@ -244,17 +244,20 @@ struct BillRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(subscription.merchant)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: 17, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color.wamuInk)
                         .lineLimit(1)
                     if subscription.occurrences == 2 {
                         Text("New")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.wamuGold)
+                            .font(.system(size: 12, weight: .heavy, design: .rounded))
+                            .foregroundStyle(Color.wamuRedDeep)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.wamuPinkSoft, in: Capsule())
                     }
                 }
                 Text(isTight ? "Leaves the balance thin" : subscription.cadence.label)
-                    .font(.footnote.weight(isTight ? .medium : .regular))
+                    .font(.system(size: 14, weight: isTight ? .heavy : .bold, design: .rounded))
                     .foregroundStyle(isTight ? Color.wamuGold : Color.wamuMuted)
             }
             Spacer()
@@ -330,7 +333,8 @@ private struct CalendarCard: View {
             .padding(.top, 4)
         }
         .padding(12)
-        .background(Color(hex: 0xF2F3F6), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background(ChunkySurface(radius: 26))
+        .padding(.bottom, Metrics.edgeDepth)
         .onAppear { shown = true }
     }
 
@@ -371,32 +375,30 @@ private struct CalendarCard: View {
         } label: {
             ZStack {
                 if let icon, !isToday {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.white)
-                        .shadow(color: Color(hex: 0x283C5A).opacity(0.08), radius: 5, y: 3)
-                        .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+                    ChunkySurface(radius: 13, fill: FlatIconTile.tint(icon), depth: 3)
                     FlatIcon(kind: icon, size: 26)
                     if items.count > 1 {
                         Text("\(items.count)")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 15, height: 15)
-                            .background(Color.wamuNavy, in: Circle())
+                            .background(Color.wamuPink, in: Circle())
                             .offset(x: 15, y: -15)
                     }
                 } else {
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(isToday ? Color.wamuNavy : Color.clear)
+                    if isToday {
+                        ChunkySurface(radius: 13, fill: Color.wamuPink, edge: Color.wamuPinkEdge, depth: 3, border: 0)
+                    }
                     Text("\(calendar.component(.day, from: day))")
-                        .font(.system(size: 13, weight: isToday ? .bold : .regular))
-                        .foregroundStyle(isToday ? .white : Color(hex: 0x55565C))
+                        .font(.system(size: 15, weight: isToday ? .black : .bold, design: .rounded))
+                        .foregroundStyle(isToday ? .white : Color.wamuMuted)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 42, maxHeight: 42)
             .opacity(allPaid && !isToday ? 0.5 : 1)
             .overlay {
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(isSelected ? Color.wamuNavy : (isTight ? Color.wamuGoldDot : Color.clear), lineWidth: isSelected || isTight ? 2 : 0)
+                    .stroke(isSelected ? Color.wamuPink : (isTight ? Color.wamuGoldDot : Color.clear), lineWidth: isSelected || isTight ? 2.5 : 0)
             }
             .scaleEffect(shown ? 1 : 0.5)
             .opacity(shown ? 1 : 0)

@@ -73,14 +73,6 @@ struct APIClient {
         try await send("POST", "/insights/forecast", body: brief, timeout: 15)
     }
 
-    func setSplit(_ percent: Int?, transactionId: String) async throws {
-        let _: OKResponse = try await send("POST", "/split", body: SplitRequest(transactionId: transactionId, percent: percent))
-    }
-
-    func settleUp() async throws {
-        let _: OKResponse = try await send("POST", "/settle", body: EmptyBody())
-    }
-
     /// Returns the updated household, or nil before the person has joined one.
     func updateProfile(_ request: ProfileRequest) async throws -> HouseholdDTO? {
         let reply: ProfileReply = try await send("POST", "/profile", body: request)

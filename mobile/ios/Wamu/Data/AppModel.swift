@@ -756,47 +756,6 @@ final class AppModel {
         }
     }
 
-    // MARK: - Together
-
-    /// Every split transaction plus joint-account spending, as the Together ledger sees it.
-    func ledger() -> SplitLedger {
-        let owners = ownershipMap()
-        let entries = transactions()
-            .filter { $0.splitPercent != nil }
-            .map { LedgerEntry(id: $0.id, amount: $0.amount, date: $0.date, payer: owners[$0.accountId] ?? .joint,
-                               splitPercent: $0.splitPercent, settled: $0.settled) }
-        return SplitLedger(entries: entries)
-    }
-
-    /// Shares a transaction with your partner (`percent` is what the other person owes) or stops sharing it.
-    func setSplit(_ percent: Int?, txn: Txn) async {
-        txn.splitPercent = percent
-        txn.settled = false
-        try? context.save()
-        revision += 1
-        guard session.mode == .live else { return }
-        do {
-            try await api.setSplit(percent, transactionId: txn.id)
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    /// Marks everything split so far as paid back.
-    func settleUp() async {
-        for txn in transactions() where txn.splitPercent != nil && !txn.settled {
-            txn.settled = true
-        }
-        try? context.save()
-        revision += 1
-        guard session.mode == .live else { return }
-        do {
-            try await api.settleUp()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     // MARK: - Profile
 
     /// Saves your color and photo. The photo is shrunk to a small JPEG before it leaves the phone.

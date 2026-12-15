@@ -44,17 +44,6 @@ public struct ProfileRequest: Codable, Sendable {
     }
 }
 
-public struct SplitRequest: Codable, Sendable {
-    public var transactionId: String
-    /// Share owed by the person who did not pay, 1–100. Nil stops sharing the transaction.
-    public var percent: Int?
-
-    public init(transactionId: String, percent: Int?) {
-        self.transactionId = transactionId
-        self.percent = percent
-    }
-}
-
 public struct HouseholdDTO: Codable, Sendable, Equatable {
     public var id: String
     public var inviteCode: String

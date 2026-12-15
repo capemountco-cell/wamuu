@@ -93,12 +93,14 @@ struct ActivityView: View {
                     let items = groups[day] ?? []
                     Section {
                         ForEach(items) { txn in
+                            let isFirst = txn.id == items.first?.id
+                            let isLast = txn.id == items.last?.id
                             NavigationLink(value: txn.id) {
                                 TransactionRow(txn: txn, household: household, flag: flags[txn.id],
                                                showOwner: session.jointEnabled, balanceAfter: hideAmounts ? nil : ledger?.balanceAfter[txn.id])
                             }
-                            .listRowInsets(EdgeInsets(top: 4, leading: 22, bottom: 4, trailing: 22))
-                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 36, bottom: isLast ? 16 : 6, trailing: 32))
+                            .listRowBackground(CardRowBackground(isFirst: isFirst, isLast: isLast))
                             .listRowSeparator(.hidden)
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 Button {
@@ -115,20 +117,13 @@ struct ActivityView: View {
                                     Label(txn.reviewed ? "Unreview" : "Reviewed", systemImage: txn.reviewed ? "arrow.uturn.backward.circle" : "checkmark.circle")
                                 }
                                 .tint(FlatIcon.Ink.mint)
-                                if session.splittingEnabled, session.jointEnabled, household.ownership(txn) != .joint {
-                                    Button {
-                                        Task { await model.setSplit(txn.splitPercent == nil ? 50 : nil, txn: txn) }
-                                    } label: {
-                                        Label(txn.splitPercent == nil ? "Split" : "Unsplit", systemImage: "person.2")
-                                    }
-                                    .tint(FlatIcon.Ink.tomato)
-                                }
                             }
                         }
                     } header: {
                         DayDivider(title: day > Date.now ? "Upcoming" : (items.allSatisfy(\.pending) ? "Pending" : DayFormat.header(day)),
                                    emphasized: day <= Date.now && !items.allSatisfy(\.pending) && Calendar.current.isDateInToday(day))
                             .textCase(nil)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
                     }
                 }
             }
@@ -175,7 +170,7 @@ struct ActivityView: View {
             HStack(alignment: .center) {
                 Text("Activity")
                     .font(WamuFont.hero(34))
-                    .tracking(-1)
+                    .tracking(-0.6)
                     .foregroundStyle(Color.wamuInk)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -187,11 +182,12 @@ struct ActivityView: View {
                     }
                 } label: {
                     Image(systemName: filter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.wamuInk)
-                        .frame(width: Metrics.minTouch, height: Metrics.minTouch)
-                        .background(Color.white, in: Circle())
-                        .overlay(Circle().stroke(Color(hex: 0xECEDF0), lineWidth: 1))
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(filter == .all ? Color.wamuInk : Color.wamuPink)
+                        .frame(width: 46, height: 46)
+                        .background(Circle().fill(Color.white))
+                        .overlay(Circle().strokeBorder(Color.wamuEdge, lineWidth: 2))
+                        .background(Circle().fill(Color.wamuEdge).offset(y: 3))
                 }
                 .accessibilityLabel("Filter")
                 RoundIconButton(symbol: "magnifyingglass", label: "Search") {
@@ -209,7 +205,7 @@ struct ActivityView: View {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(Color.wamuDim)
                     TextField("", text: $search, prompt: Text("Search merchants or categories").foregroundStyle(Color.wamuDim))
-                        .font(.system(size: 15))
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.wamuInk)
                         .autocorrectionDisabled()
                         .submitLabel(.search)
@@ -220,10 +216,10 @@ struct ActivityView: View {
                         .accessibilityLabel("Clear search")
                     }
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 44)
+                .padding(.horizontal, 16)
+                .frame(height: 50)
                 .background(Color.white, in: Capsule())
-                .overlay(Capsule().stroke(Color(hex: 0xECEDF0), lineWidth: 1))
+                .overlay(Capsule().strokeBorder(Color.wamuEdge, lineWidth: 2))
             }
 
             if session.jointEnabled, account == nil {
@@ -242,12 +238,12 @@ struct ActivityView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .semibold))
                     }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Color.wamuInk)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .background(Color.white, in: Capsule())
-                    .overlay(Capsule().stroke(Color(hex: 0xECEDF0), lineWidth: 1))
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color(hex: 0x9E1A3E))
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .background(Color.wamuPinkSoft, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.wamuPink, lineWidth: 2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear filter \(filter.rawValue)")
@@ -322,28 +318,32 @@ private struct BalanceCard: View {
                         Text(account.map { accountTitle($0) } ?? "All cash accounts")
                             .lineLimit(1)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Color(hex: 0x55565C))
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundStyle(Color.wamuMuted)
                     }
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color.wamuInk)
-                    .padding(.leading, 4)
-                    .padding(.trailing, 10)
-                    .frame(height: 30)
-                    .background(Color(hex: 0xF4F5F7), in: Capsule())
+                    .padding(.leading, 6)
+                    .padding(.trailing, 12)
+                    .frame(height: 36)
+                    .background(Color.wamuSection, in: Capsule())
                 }
                 .accessibilityLabel("Account")
                 Spacer(minLength: 8)
                 if let pending = pendingAmount, pending > 0.005, !hideAmounts {
                     Text("\(Money.format(pending)) pending")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color.wamuMuted)
+                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                        .foregroundStyle(Color(hex: 0x5A4E44))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.wamuTileBeige, in: Capsule())
                 }
             }
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Balance now")
-                        .font(.system(size: 13))
+                    Text("BALANCE NOW")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded))
+                        .tracking(0.9)
                         .foregroundStyle(Color.wamuMuted)
                     amount(balance)
                         .contentTransition(.numericText())
@@ -352,11 +352,11 @@ private struct BalanceCard: View {
                 if let history = ledger?.history, history.count > 1 {
                     Sparkline(values: history)
                         .trim(from: 0, to: drawn)
-                        .stroke(Color.wamuBlue, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+                        .stroke(Color.wamuGreen, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         .frame(width: 112, height: 44)
                         .overlay(alignment: .bottomTrailing) {
-                            Circle().fill(Color.wamuBlue).frame(width: 8, height: 8)
-                                .background(Circle().fill(Color.wamuBlue.opacity(0.18)).frame(width: 16, height: 16))
+                            Circle().fill(Color.wamuGreen).frame(width: 8, height: 8)
+                                .background(Circle().fill(Color.wamuGreen.opacity(0.18)).frame(width: 16, height: 16))
                                 .offset(x: 4, y: Sparkline.lastPointOffset(values: history, height: 44))
                                 .opacity(drawn > 0.95 ? 1 : 0)
                         }
@@ -364,19 +364,27 @@ private struct BalanceCard: View {
                 }
             }
             .padding(.top, 8)
-            HStack(spacing: 6) {
-                SignalDot(color: summary.safeToSpend > 0 ? .wamuGreenDot : .wamuGoldDot, size: 7)
-                (Text("Safe to spend ").foregroundStyle(Color(hex: 0x55565C))
-                    + Text(hideAmounts ? "••••" : Money.format(summary.safeToSpend, showCents: false)).foregroundStyle(Color.wamuInk).fontWeight(.semibold)
-                    + Text(summary.nextPayday.map { " until \($0.formatted(.dateTime.weekday(.abbreviated)))" } ?? " after bills").foregroundStyle(Color(hex: 0x55565C)))
-                    .font(.system(size: 13))
+            let fine = summary.safeToSpend > 0
+            HStack(spacing: 10) {
+                Image(systemName: fine ? "checkmark" : "exclamationmark")
+                    .font(.system(size: 14, weight: .black))
+                    .foregroundStyle(fine ? Color.wamuGreen : Color.wamuGold)
+                    .frame(width: 32, height: 32)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                (Text("Safe to spend ")
+                    + Text(hideAmounts ? "••••" : Money.format(summary.safeToSpend, showCents: false)).fontWeight(.black)
+                    + Text(summary.nextPayday.map { " until \($0.formatted(.dateTime.weekday(.abbreviated)))" } ?? " after bills"))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(fine ? Color(hex: 0x125C3E) : Color(hex: 0x6E4700))
+                Spacer(minLength: 0)
             }
-            .padding(.top, 8)
+            .padding(10)
+            .background(fine ? Color.wamuGreenSoft : Color.wamuGoldSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 10)
         }
-        .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .shadow(color: Color(hex: 0x283C5A).opacity(0.08), radius: 15, y: 10)
-        .shadow(color: .black.opacity(0.04), radius: 1, y: 1)
+        .padding(18)
+        .background(ChunkySurface())
+        .padding(.bottom, Metrics.edgeDepth)
         .onAppear {
             drawn = 0
             withAnimation(.easeOut(duration: 1.2).delay(0.15)) { drawn = 1 }
@@ -407,7 +415,7 @@ private struct BalanceCard: View {
         let parts = full.split(separator: ".", maxSplits: 1)
         let whole = Text(String(parts.first ?? Substring(full))).font(WamuFont.hero(40)).foregroundStyle(Color.wamuInk)
         guard parts.count == 2 else { return whole }
-        return whole + Text("." + parts[1]).font(.system(size: 22, weight: .bold)).foregroundStyle(Color(hex: 0x9A9BA1))
+        return whole + Text("." + parts[1]).font(.system(size: 24, weight: .heavy, design: .rounded)).foregroundStyle(Color.wamuMuted)
     }
 }
 

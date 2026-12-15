@@ -16,7 +16,7 @@ enum EmberPalette {
     static let shades: [Color] = [FlatIcon.Ink.skyDeep, FlatIcon.Ink.butterDeep, FlatIcon.Ink.mint, FlatIcon.Ink.tomato, FlatIcon.Ink.night]
 
     static let selectedFill = Color.white
-    static let selectedLine = Color(hex: 0xECEDF0)
+    static let selectedLine = Color.wamuEdge
 
     static func color(for category: String) -> Color {
         switch category {
@@ -49,9 +49,8 @@ struct EmberCardModifier: ViewModifier {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.wamuCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: Color(hex: 0x283C5A).opacity(0.07), radius: 12, y: 8)
-            .shadow(color: Color.black.opacity(0.04), radius: 1, y: 1)
+            .background(ChunkySurface())
+            .padding(.bottom, Metrics.edgeDepth)
     }
 }
 
@@ -62,8 +61,10 @@ extension View {
 
     /// Small section label, e.g. "Today" above a group of rows.
     func emberMonoLabel() -> some View {
-        font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(Color.wamuDim)
+        font(.system(size: 13, weight: .heavy, design: .rounded))
+            .tracking(0.9)
+            .textCase(.uppercase)
+            .foregroundStyle(Color.wamuMuted)
     }
 }
 
@@ -75,9 +76,9 @@ struct EmberHeading: View {
 
     var body: some View {
         (Text(primary).foregroundStyle(Color.wamuInk)
-            + Text(secondary.isEmpty ? "" : " " + secondary).foregroundStyle(Color(hex: 0x9A9BA1)))
+            + Text(secondary.isEmpty ? "" : " " + secondary).foregroundStyle(Color.wamuMuted))
             .font(WamuFont.hero(size))
-            .tracking(-size * 0.03)
+            .tracking(-size * 0.02)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
@@ -90,12 +91,12 @@ struct EmberScreenLabel: View {
 
     var body: some View {
         Label(title, systemImage: symbol)
-            .font(.system(size: 15, weight: .medium))
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
             .foregroundStyle(Color.wamuInk)
             .padding(.horizontal, 14)
-            .frame(height: 38)
+            .frame(height: 40)
             .background(Color.white, in: Capsule())
-            .overlay(Capsule().stroke(Color.wamuLine, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Color.wamuEdge, lineWidth: 2))
     }
 }
 
@@ -113,15 +114,15 @@ struct EmberFilterButton: View {
                 if let count, count > 0 {
                     Text("\(count)")
                         .font(WamuFont.mono(12, weight: .medium))
-                        .foregroundStyle(Color.wamuMuted)
+                        .foregroundStyle(isSelected ? Color.white.opacity(0.8) : Color.wamuMuted)
                 }
             }
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(isSelected ? Color.wamuInk : Color.wamuMuted)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(isSelected ? EmberPalette.selectedFill : Color.clear, in: Capsule())
-            .overlay(Capsule().stroke(isSelected ? EmberPalette.selectedLine : Color.wamuLine, lineWidth: 1))
+            .font(.system(size: 15, weight: .heavy, design: .rounded))
+            .foregroundStyle(isSelected ? Color.white : Color.wamuInk)
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .background(isSelected ? Color.wamuNavy : Color.white, in: Capsule())
+            .overlay(Capsule().strokeBorder(isSelected ? Color.wamuNavy : Color.wamuEdge, lineWidth: 2))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -136,14 +137,24 @@ struct EmberActionButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.wamuInk)
-                .padding(.horizontal, 16)
-                .frame(height: 38)
-                .background(EmberPalette.selectedFill, in: Capsule())
-                .overlay(Capsule().stroke(EmberPalette.selectedLine, lineWidth: 1))
+                .font(.system(size: 16, weight: .heavy, design: .rounded))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 18)
+                .frame(height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PinkPillStyle())
+    }
+}
+
+/// A small raspberry 3D pill (alert actions).
+struct PinkPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Capsule().fill(Color.wamuPink))
+            .offset(y: configuration.isPressed ? 3 : 0)
+            .background(Capsule().fill(Color.wamuPinkEdge).offset(y: 4))
+            .padding(.bottom, 4)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
