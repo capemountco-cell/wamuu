@@ -38,7 +38,7 @@ final class Session {
     var notifyMyActivity: Bool { didSet { defaults.set(notifyMyActivity, forKey: Keys.notifyMyActivity) } }
     /// A push each time my partner spends or gets paid on an account I can see.
     var notifyPartnerActivity: Bool { didSet { defaults.set(notifyPartnerActivity, forKey: Keys.notifyPartnerActivity) } }
-    /// Stay running in the background by playing silence, checking for news every minute. Uses battery.
+    /// Stay running in the background by playing silence, checking for news every minute. Uses battery. On by default.
     var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: Keys.keepAwake) } }
     /// This phone's Apple push token (hex), once iOS hands one over. Signed builds only.
     var pushToken: String? { didSet { defaults.set(pushToken, forKey: Keys.pushToken) } }
@@ -74,7 +74,7 @@ final class Session {
         notifyMyActivity = defaults.object(forKey: Keys.notifyMyActivity) as? Bool ?? true
         notifyPartnerActivity = defaults.object(forKey: Keys.notifyPartnerActivity) as? Bool ?? true
         pushToken = defaults.string(forKey: Keys.pushToken)
-        keepAwake = defaults.bool(forKey: Keys.keepAwake)
+        keepAwake = defaults.object(forKey: Keys.keepAwake) as? Bool ?? true
         serverPushActive = defaults.bool(forKey: Keys.serverPushActive)
         pushRegistration = defaults.string(forKey: Keys.pushRegistration)
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]

@@ -114,6 +114,11 @@ struct RootView: View {
                 model.scheduleBackgroundRefresh()
             }
         }
+        .onChange(of: session.mode) { _, _ in
+            // Start Stay awake as soon as someone finishes setting up (and stop it on sign out),
+            // while the app is still in front.
+            model.updateKeepAwake(appActive: scenePhase == .active)
+        }
         .task(id: scenePhase == .active && session.mode == .live) {
             // While the app is open: pick up what the server has every 30 seconds, and ask the
             // banks for live balances every 5 minutes (refresh() goes live when the last check is old).

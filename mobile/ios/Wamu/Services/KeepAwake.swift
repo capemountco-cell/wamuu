@@ -5,7 +5,7 @@ import AVFoundation
 /// mixed with other audio, so nothing is heard, nothing is shown in Now Playing and music
 /// from other apps is not interrupted.
 ///
-/// Costs battery (the audio hardware stays on). Off by default; Settings, Background.
+/// Costs battery (the audio hardware stays on). On by default; Settings, Background turns it off.
 /// It stops when the app is swiped away, and a phone call can end it until WAMU is opened again.
 @MainActor
 final class KeepAwake {

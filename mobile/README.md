@@ -26,7 +26,7 @@ mobile/
   each note on a transaction. Every push also wakes the app to refresh its data and alerts. This needs a build signed
   with a paid Apple developer account (see "Signed builds with push"). Without it the app posts these itself whenever
   iOS lets it refresh in the background, which can be hours apart.
-- **Stay awake** (Settings, Background; off by default) keeps the app running by playing silence mixed with other
+- **Stay awake** (Settings, Background; on by default) keeps the app running by playing silence mixed with other
   audio, and checks the server every minute while closed, so news arrives without Apple push. It costs battery,
   ends when the app is swiped away, and a phone call can pause it until the app is opened again.
 - **Smart alerts** run on-device after every sync, including iOS background refresh and push wake-ups: overdraft forecast for the next
