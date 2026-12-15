@@ -12,4 +12,3 @@ final class PersonPaletteTests: XCTestCase {
         XCTAssertEqual(PersonPalette.resolve(mine: "#0f766e", partner: "#C2186B").partner.name, "Pink")
     }
 }
-}
