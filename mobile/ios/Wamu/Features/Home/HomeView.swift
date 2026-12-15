@@ -270,6 +270,7 @@ struct HomeView: View {
         }
         .buttonStyle(.plain)
     }
+}
 
 extension View {
     /// Slides up and fades in once `shown` turns true, after `delay` seconds.

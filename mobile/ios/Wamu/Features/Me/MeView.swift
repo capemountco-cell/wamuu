@@ -281,6 +281,7 @@ struct MeView: View {
             }
         }
     }
+}
 
 /// Totals for the accounts that are only yours.
 struct PersonalSummary {
