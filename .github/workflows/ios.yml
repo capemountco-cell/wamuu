@@ -33,7 +33,7 @@ jobs:
 
   ios:
     name: Build, test and package
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       # Signed ad hoc build (Apple push works) when the App Store Connect key is in the repo's secrets.
