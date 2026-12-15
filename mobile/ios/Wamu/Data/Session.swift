@@ -38,6 +38,8 @@ final class Session {
     var notifyMyActivity: Bool { didSet { defaults.set(notifyMyActivity, forKey: Keys.notifyMyActivity) } }
     /// A push each time my partner spends or gets paid on an account I can see.
     var notifyPartnerActivity: Bool { didSet { defaults.set(notifyPartnerActivity, forKey: Keys.notifyPartnerActivity) } }
+    /// Notify for transfers and payments too (Cash App, Zelle, moves between accounts). On by default.
+    var notifyTransfers: Bool { didSet { defaults.set(notifyTransfers, forKey: Keys.notifyTransfers) } }
     /// Stay running in the background by playing silence, checking for news every minute. Uses battery. On by default.
     var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: Keys.keepAwake) } }
     /// This phone's Apple push token (hex), once iOS hands one over. Signed builds only.
@@ -75,6 +77,7 @@ final class Session {
         notifyPartnerActivity = defaults.object(forKey: Keys.notifyPartnerActivity) as? Bool ?? true
         pushToken = defaults.string(forKey: Keys.pushToken)
         keepAwake = defaults.object(forKey: Keys.keepAwake) as? Bool ?? true
+        notifyTransfers = defaults.object(forKey: Keys.notifyTransfers) as? Bool ?? true
         serverPushActive = defaults.bool(forKey: Keys.serverPushActive)
         pushRegistration = defaults.string(forKey: Keys.pushRegistration)
         let seen = defaults.dictionary(forKey: Keys.accountsFirstSeen) as? [String: Double] ?? [:]
@@ -143,6 +146,7 @@ final class Session {
         static let notifyPartnerActivity = "wamu.notifyPartnerActivity"
         static let pushToken = "wamu.pushToken"
         static let keepAwake = "wamu.keepAwake"
+        static let notifyTransfers = "wamu.notifyTransfers"
         static let serverPushActive = "wamu.serverPushActive"
         static let pushRegistration = "wamu.pushRegistration"
     }

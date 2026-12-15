@@ -20,6 +20,9 @@ public enum MerchantNormalizer {
 
     /// A display name for the merchant.
     public static func displayName(_ raw: String) -> String {
+        if let person = cashAppPerson(raw) {
+            return person.isEmpty ? "Cash App" : "Cash App · \(person)"
+        }
         let tokens = tokenize(raw)
         guard let first = tokens.first else {
             return raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -28,6 +31,18 @@ public enum MerchantNormalizer {
             return brand
         }
         return tokens.prefix(3).map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
+    /// The person in a Cash App descriptor such as "PMNT RCVD 12/15 CASH APP*NICHOLAS SHER":
+    /// "Nicholas Sher". Empty when Cash App names no one; nil when this is not Cash App.
+    static func cashAppPerson(_ raw: String) -> String? {
+        // Banks sometimes repeat the descriptor; the last copy is the complete one.
+        guard let marker = raw.range(of: "cash app*", options: [.caseInsensitive, .backwards]) else { return nil }
+        let words = raw[marker.upperBound...]
+            .split(whereSeparator: { !$0.isLetter })
+            .prefix(2)
+            .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+        return words.joined(separator: " ")
     }
 
     /// A lowercase key used to group transactions from the same merchant.

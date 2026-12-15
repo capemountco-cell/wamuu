@@ -92,6 +92,9 @@ struct SettingsView: View {
                                      icon: .personBlue)
                     }
                     .disabled(!session.jointEnabled)
+                    Toggle(isOn: $session.notifyTransfers) {
+                        settingLabel("Transfers & payments", "Cash App, Zelle and money moved between accounts", icon: .repeatArrows)
+                    }
                     Toggle(isOn: $session.notifyAlerts) {
                         settingLabel("Money alerts", "Tight days, odd charges and bills due", icon: .bell)
                     }
@@ -102,7 +105,7 @@ struct SettingsView: View {
                     Text("Notifications")
                 }
                 .tint(FlatIcon.Ink.mint)
-                .onChange(of: [session.notifyMyActivity, session.notifyPartnerActivity, session.notifyMessages]) { _, _ in
+                .onChange(of: [session.notifyMyActivity, session.notifyPartnerActivity, session.notifyMessages, session.notifyTransfers]) { _, _ in
                     // The server sends these pushes, so it needs to know what this person wants.
                     Task { await model.registerPushIfNeeded() }
                 }

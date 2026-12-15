@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { activityMessage, isDeviceToken, newsworthy, parsePrefs, sendPush } from "./push.ts";
+import { activityMessage, isDeviceToken, isTransfer, newsworthy, parsePrefs, sendPush } from "./push.ts";
 
 const now = new Date("2026-12-14T12:00:00Z");
 const txn = (over: Record<string, unknown>) => ({
@@ -12,14 +12,21 @@ const txn = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-Deno.test("only recent, non-transfer, first-seen charges are news", () => {
+Deno.test("recent, first-seen charges are news, transfers included", () => {
   const picked = newsworthy([
     txn({ transaction_id: "new" }),
     txn({ transaction_id: "old", date: "2026-11-01" }),
-    txn({ transaction_id: "move", personal_finance_category: { primary: "TRANSFER_OUT" } }),
+    txn({ transaction_id: "cashapp", personal_finance_category: { primary: "TRANSFER_IN" } }),
     txn({ transaction_id: "posted", pending_transaction_id: "p1" }),
   ], now);
-  assertEquals(picked.map((t) => t.transaction_id), ["new"]);
+  assertEquals(picked.map((t) => t.transaction_id).sort(), ["cashapp", "new"]);
+  assert(isTransfer(picked.find((t) => t.transaction_id === "cashapp")!));
+});
+
+Deno.test("Cash App payments name the person", () => {
+  const paid = activityMessage(txn({ amount: -1.75, merchant_name: null, name: "PMNT RCVD 12/15 CASH APP*NICHOLAS SHER" }), "You");
+  assertEquals(paid.title, "You got $1.75");
+  assertEquals(paid.body, "From Cash App · Nicholas Sher");
 });
 
 Deno.test("words for spending and deposits", () => {
@@ -32,7 +39,8 @@ Deno.test("words for spending and deposits", () => {
 });
 
 Deno.test("prefs default on and tokens must be hex", () => {
-  assertEquals(parsePrefs(undefined), { myActivity: true, partnerActivity: true, messages: true });
+  assertEquals(parsePrefs(undefined), { myActivity: true, partnerActivity: true, messages: true, transfers: true });
+  assertEquals(parsePrefs({ transfers: false }).transfers, false);
   assertEquals(parsePrefs({ messages: false }).messages, false);
   assert(isDeviceToken("ab".repeat(32)));
   assert(!isDeviceToken("not a token"));
